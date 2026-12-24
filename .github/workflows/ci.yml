@@ -79,7 +79,6 @@ jobs:
       - name: Run GUI tests
         working-directory: apps/ai-gaming-agent-mcp
         env:
-          XDG_SESSION_TYPE: x11 # pyscreeze uses scrot only when the session says it is X11
           XENVIRONMENT: ${{ github.workspace }}/apps/ai-gaming-agent-mcp/tests/integration/Xresources
         run: |
           xvfb-run -a -s "-screen 0 1280x800x24" bash -euc '

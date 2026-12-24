@@ -5,6 +5,7 @@ import base64
 import builtins
 import importlib
 import json
+import os
 import sys
 from types import SimpleNamespace
 from unittest.mock import MagicMock, call, patch
@@ -441,3 +442,32 @@ class TestTypeTextPasteMocked:
         assert result == {"success": True, "method": "type", "text": "test"}
         backends[0].write.assert_called_once_with("test", interval=interval)
         assert backends[1].mock_calls == []
+
+
+class TestX11Session:
+    """The screenshot library ignores scrot unless XDG_SESSION_TYPE says the session is X11."""
+
+    @pytest.mark.parametrize(
+        "env,expected",
+        [
+            ({"DISPLAY": ":99"}, "x11"),
+            ({"DISPLAY": ":99", "XDG_SESSION_TYPE": "tty"}, "x11"),
+            ({"DISPLAY": ":0", "WAYLAND_DISPLAY": "wayland-0"}, None),
+            ({"DISPLAY": ":0", "XDG_SESSION_TYPE": "wayland"}, "wayland"),
+            ({}, None),
+        ],
+    )
+    def test_declared_only_for_an_x11_display(self, monkeypatch, env, expected):
+        from ai_gaming_agent import tools
+
+        for name in ("DISPLAY", "WAYLAND_DISPLAY", "XDG_SESSION_TYPE"):
+            monkeypatch.setenv(name, "")  # recorded, so what the loader sets is undone too
+            monkeypatch.delenv(name)
+        for name, value in env.items():
+            monkeypatch.setenv(name, value)
+        monkeypatch.setattr(sys, "platform", "linux")
+        monkeypatch.setitem(sys.modules, "pyautogui", MagicMock())
+
+        tools._load_pyautogui()
+
+        assert os.environ.get("XDG_SESSION_TYPE") == expected

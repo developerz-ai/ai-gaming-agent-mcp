@@ -94,7 +94,7 @@ apps/ai-gaming-agent-mcp/
 │   ├── test_vlm.py              # Unit tests for VLM tool
 │   ├── test_cli.py              # Unit tests for CLI
 │   ├── test_layout.py           # Layout pins (uv workspace, documented commands)
-│   └── integration/             # Integration tests (LOCAL ONLY)
+│   └── integration/             # GUI and OCR tests (CI job `gui`)
 │       ├── test_gui_automation.py
 │       ├── test_demo_workflow.py
 │       └── test_full_workflow.py
@@ -121,7 +121,7 @@ apps/ai-gaming-agent-mcp/
 | `apps/ai-gaming-agent-mcp/src/ai_gaming_agent/tools/vlm.py` | Optional Ollama screen analysis. |
 | `apps/ai-gaming-agent-mcp/src/ai_gaming_agent/tools/__init__.py` | Lazy public exports for MCP tools. |
 | `apps/ai-gaming-agent-mcp/tests/test_*.py` | Unit tests: CLI, config, HTTP server, tools, VLM, and workflows. |
-| `apps/ai-gaming-agent-mcp/tests/integration/` | Display-dependent GUI and OCR integration tests; local only. |
+| `apps/ai-gaming-agent-mcp/tests/integration/` | Display-dependent GUI and OCR integration tests; CI runs them on a virtual display. |
 
 ## Commands
 
@@ -141,7 +141,7 @@ CLI entry point: `gaming-agent`. Common subcommands are `gaming-agent init --pas
 (cd apps/ai-gaming-agent-mcp && uv sync --extra dev)    # Install dependencies
 (cd apps/ai-gaming-agent-mcp && uv run ruff check src tests)    # Lint
 (cd apps/ai-gaming-agent-mcp && uv run pytest tests/ --ignore=tests/integration -v)  # Unit tests (CI)
-(cd apps/ai-gaming-agent-mcp && uv run pytest tests/integration -v)     # Integration tests (local only)
+(cd apps/ai-gaming-agent-mcp && uv run pytest tests/integration -v)     # GUI tests (CI job `gui`; moves your mouse if run on your desktop)
 (cd apps/ai-gaming-agent-mcp && uv run pytest tests/integration/test_full_workflow.py -v)  # Test complete workflow
 
 # Running the server
@@ -405,7 +405,7 @@ type_text("python train_model.py --epochs 100 --lr 0.001", use_paste=True)
 | Integration | `uv run pytest tests/integration -v` | Real or isolated display; OCR cases require Tesseract. |
 | Gate | `bin/check` | Local; the script defines what it runs. |
 
-Integration tests are local-only and skip in CI. Before real-display GUI or OCR work, read `.claude/skills/integration-gui/SKILL.md`.
+CI runs the integration tests in its `gui` job; `bin/check` does not. Before real-display GUI or OCR work, read `.claude/skills/integration-gui/SKILL.md`.
 
 ### Unit Tests (CI)
 - Run in GitHub Actions on every push/PR
@@ -413,12 +413,10 @@ Integration tests are local-only and skip in CI. Before real-display GUI or OCR 
 - No display required
 - Command: `(cd apps/ai-gaming-agent-mcp && uv run pytest tests/ --ignore=tests/integration -v)`
 
-### Integration Tests (Local Only)
-- Require real display (X11/Windows/macOS)
-- Perform actual GUI automation
-- OCR verification with tesseract
-- Auto-skip in CI (detected via `CI=true` env var)
-- Command: `(cd apps/ai-gaming-agent-mcp && uv run pytest tests/integration -v)`
+### Integration Tests (CI job `gui`)
+- Real mouse, keyboard, windows, screenshots and OCR, on Xvfb with openbox and xterm (`.github/workflows/ci.yml` has the exact setup)
+- Without a display they skip locally. In CI nothing may skip: a missing display, terminal or tesseract fails the job (`tests/integration/conftest.py`)
+- Command: `(cd apps/ai-gaming-agent-mcp && uv run pytest tests/integration -v)`. Run on your own desktop, it moves your mouse and types into the focused window
 
 ## Specialist instructions
 
@@ -467,7 +465,7 @@ When working on this project, follow this pattern:
 # Unit tests (no display required - runs in CI)
 (cd apps/ai-gaming-agent-mcp && uv run pytest tests/ --ignore=tests/integration -v)
 
-# Integration tests (requires display - local only)
+# Integration tests (requires display - CI job `gui`)
 (cd apps/ai-gaming-agent-mcp && uv run pytest tests/integration -v)
 
 # Linting and type checking

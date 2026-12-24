@@ -8,19 +8,14 @@ disagree, those win — and this note should be corrected.
 
 Where each check runs:
 
-  * .githooks/pre-commit runs bin/check. That is the hook that gates a
-    commit; activate it once per clone with:
-        git config core.hooksPath .githooks
-
   * CI (.github/workflows/ci.yml) does NOT invoke bin/check. It runs the
     same two commands as two separate steps:
         uv run ruff check src tests
         uv run pytest tests/ --ignore=tests/integration -v
 
-Consequence for contributors: bin/check is the local gate (and the
-pre-commit hook); CI is a separate runner of the same lint + unit-test
+Consequence for contributors: bin/check is the local gate; CI is a separate runner of the same lint + unit-test
 commands. Do not rely on bin/check's exit code 75 to be meaningful in
 CI — it only applies when bin/check itself is the entry point.
 
-Integration tests stay excluded from both (they need a real display and
-are local only).
+Integration tests stay excluded from both: CI's `gui` job runs them on a
+virtual display.

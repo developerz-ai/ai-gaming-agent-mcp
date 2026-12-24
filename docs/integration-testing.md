@@ -6,7 +6,7 @@ This guide explains how to run integration tests for the AI Gaming Agent project
 
 ## System Requirements
 
-Integration tests require a graphical environment and several system dependencies. They will automatically skip in CI or headless environments.
+Integration tests require a graphical environment and several system dependencies. Without a display they skip on your machine and fail in CI.
 
 ### Required System Packages
 
@@ -92,9 +92,10 @@ sudo apt-get install -y tesseract-ocr
 ## Test Environment Detection
 
 Integration tests automatically skip when:
-- Running in CI (`CI` or `GITHUB_ACTIONS` environment variable set)
 - No DISPLAY available on Linux
 - pyautogui cannot be imported
+
+In CI (`CI` or `GITHUB_ACTIONS` set) the same conditions fail the run, and so does any test that skips itself.
 
 ## Troubleshooting
 
@@ -126,12 +127,8 @@ sudo apt-get install -y tesseract-ocr
 
 ## CI/CD
 
-Integration tests are **NOT** run in GitHub Actions by default because they require:
-- Graphical display (X11/Wayland)
-- Interactive window manager
-- Physical or virtual display
-
-Unit tests run in CI, integration tests run locally before release.
+The `gui` job of `.github/workflows/ci.yml` runs them on every pull request and every push to `main`, on a
+virtual display with a window manager. Copy its last step to run them away from your own desktop.
 
 ## Test Isolation
 

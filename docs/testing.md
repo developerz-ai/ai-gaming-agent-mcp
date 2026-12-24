@@ -20,30 +20,22 @@ Unit tests verify individual components without requiring a display:
 
 **Runs in CI:** Yes (GitHub Actions)
 
-### Integration Tests (Local Only)
+### Integration Tests
 
 **Location:** `apps/ai-gaming-agent-mcp/tests/integration/`
 
-Integration tests perform **real GUI automation** on your desktop:
+Integration tests perform **real GUI automation**:
 - Actual mouse movements and clicks
 - Real keyboard input
 - Terminal/application launching
 - OCR screen verification
 
-**Run locally:**
+**Runs in CI:** Yes, in the `gui` job, on a virtual display (Xvfb) with a window manager (openbox) and xterm. There a test that would skip fails instead, so the suite cannot go silent.
+
+**Run locally** (this moves your mouse and types into the focused window):
 ```bash
 (cd apps/ai-gaming-agent-mcp && uv run pytest tests/integration -v)
 ```
-
-**Runs in CI:** No - requires real display
-
-## Why Integration Tests Can't Run in CI
-
-1. **Real Display Required**: Tests need X11, Wayland, Windows, or macOS desktop
-2. **Actual User Input**: Mouse/keyboard events need display server
-3. **Application Interaction**: Opening terminals requires window manager
-4. **OCR Verification**: Tesseract needs real screen content
-5. **Side Effects**: GUI actions could interfere with CI environment
 
 ## Integration Test Requirements
 
@@ -147,13 +139,13 @@ the workflow file wins.
 
 1. **Least privilege**: the workflow declares `permissions: contents: read` at the top level — the `test` job itself sets no permissions key — so CI can read the repository, never write.
 2. **Pinned actions**: both `actions/checkout` and `astral-sh/setup-uv` are pinned to a full commit SHA with the release tag kept in a trailing comment, so updates are deliberate SHA bumps rather than floating version tags.
-3. **CI skip signal**: the workflow sets `CI=true`; integration tests read it and skip themselves.
+3. **Nothing skips in CI**: GitHub sets `CI=true`; the integration tests read it and fail where they would skip on a machine without a display, a terminal or tesseract.
 4. **Single Python version**: 3.12, installed with `uv python install`.
 5. **Package manager**: uv (fast, deterministic).
 6. **Linting**: ruff (fast, comprehensive).
 7. **Named steps run from `apps/ai-gaming-agent-mcp`**: the three uv commands — `uv sync --extra dev`, `uv run ruff check src tests`, and `uv run pytest tests/ --ignore=tests/integration -v` — each set `working-directory: apps/ai-gaming-agent-mcp`.
 8. **Linux GUI prerequisites**: `xvfb`, `scrot`, `python3-tk`, and `python3-dev` are installed by a separate step that runs at the repository root — it sets no `working-directory`.
-9. **Integration tests stay local only**: a trailing comment in the workflow says so — they need a real display and real GUI input (see above).
+9. **Integration tests run in their own `gui` job**: Xvfb, openbox, xterm, xclip, scrot and tesseract, with `tests/integration/Xresources` giving xterm an OCR-sized font and Ctrl+V as paste.
 
 ## Writing New Tests
 

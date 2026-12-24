@@ -579,14 +579,15 @@ Unit tests run in CI on every push/PR. They test configuration, file operations,
 (cd apps/ai-gaming-agent-mcp && uv run pytest tests/ --ignore=tests/integration -v)
 ```
 
-### Integration Tests (Local Only)
+### Integration Tests
 
 Integration tests perform **real GUI automation** and require:
 - A real display (X11, Wayland, Windows, macOS)
 - `tesseract-ocr` for OCR verification
 - pyautogui working with your display
 
-**These tests CANNOT run in CI** because they need a real desktop environment.
+CI runs them on a virtual display (the `gui` job). On your own desktop they move your mouse and type
+into the focused window.
 
 ```bash
 # Install integration test dependencies
@@ -641,10 +642,10 @@ CI runs on GitHub Actions with Python 3.12 only:
 - Install Python 3.12
 - Install system deps (xvfb, scrot, python3-tk)
 - Run ruff lint
-- Run unit tests (integration tests excluded)
+- Run unit tests
 ```
 
-Integration tests are auto-skipped in CI via the `CI=true` environment variable.
+The GUI tests run in the same workflow's `gui` job, on a virtual display with a window manager.
 
 ## License
 

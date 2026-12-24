@@ -18,8 +18,10 @@ def _missing_gui() -> str | None:
     if sys.platform == "linux" and not os.environ.get("DISPLAY"):
         return "No DISPLAY environment variable"
     try:
-        import pyautogui  # noqa: F401
-    except (ImportError, SystemExit, Exception) as e:
+        from ai_gaming_agent.tools import _load_pyautogui
+
+        _load_pyautogui()
+    except Exception as e:
         return f"pyautogui not available: {e}"
     return None
 
