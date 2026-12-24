@@ -260,7 +260,8 @@ class TestDirectWorkflowExecution:
         steps = [
             {
                 "tool": "execute_command",
-                "args": {"command": terminal_cmd},
+                # Detached: xterm stays in the foreground and execute_command waits for the command.
+                "args": {"command": f"{terminal_cmd} >/dev/null 2>&1 &"},
                 "wait_ms": 2000,
                 "description": "Open terminal",
             },

@@ -1,0 +1,7 @@
+! xterm on the virtual display of the CI `gui` job (read through $XENVIRONMENT).
+! A font large enough for OCR, and Ctrl+V as paste: type_text(use_paste=True) sends Ctrl+V.
+XTerm*faceName: DejaVu Sans Mono
+XTerm*faceSize: 16
+XTerm*background: white
+XTerm*foreground: black
+XTerm*VT100.translations: #override Ctrl <Key>v: insert-selection(CLIPBOARD)

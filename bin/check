@@ -2,11 +2,11 @@
 # one-command check (lint + unit tests) — owned by this repository's maintainers.
 # One command; adjust as the repo grows.
 #
-# This is the LOCAL repository gate: .githooks/pre-commit runs it. CI
+# This is the LOCAL repository gate. CI
 # (.github/workflows/ci.yml) does NOT invoke this script — it runs the same two
 # commands itself as separate steps, so a change that passes here passes CI's
-# lint and unit tests. Integration tests stay excluded from both (they need a
-# real display and are local only).
+# lint and unit tests. Integration tests need a display: CI's
+# `gui` job runs them, this script does not.
 #
 # Exit codes follow .claude/skills/verify-change/SKILL.md:
 #   0  the change passes
@@ -73,7 +73,7 @@ fi
 
 # --- grading ---------------------------------------------------------------
 # From here on the gate CAN run, so every failure is the change being red.
-# The commands are the ones CI runs directly and the pre-commit hook runs here.
+# The commands are the ones CI runs directly.
 
 echo "check: linting (ruff)…"
 if ! "$UV_BIN" run ruff check src tests; then

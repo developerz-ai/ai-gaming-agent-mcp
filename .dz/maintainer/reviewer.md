@@ -80,11 +80,9 @@ job `test`) runs the same two commands as separate steps, without `bin/check`.
 ## Gates that matter
 
 - CI job `test` in `.github/workflows/ci.yml`: Ruff, then the unit suite (integration
-  excluded). Green on the head commit is what proves a PR; `bin/check` is the local mirror and
-  `.githooks/pre-commit` runs it.
-- Integration tests (`apps/ai-gaming-agent-mcp/tests/integration/`) are local only and skip under `CI=true`; a PR
-  touching real-display GUI or OCR behaviour should say how it was exercised
-  (`.claude/skills/integration-gui/SKILL.md`). Their absence from CI is not a finding.
+  excluded). Green on the head commit is what proves a PR; `bin/check` is the local mirror.
+- CI job `gui`: the integration tests (`apps/ai-gaming-agent-mcp/tests/integration/`) on a virtual display. A test
+  that skips there fails.
 
 ## Never flag
 

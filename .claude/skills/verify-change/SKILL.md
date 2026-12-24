@@ -11,7 +11,7 @@ applies: [python]
 
 ## The one gate
 
-`bin/check` is the local gate. The pre-commit hook (`.githooks/pre-commit`) runs it.
+`bin/check` is the local gate.
 CI does **not** invoke `bin/check` — `.github/workflows/ci.yml` runs the same two
 commands itself as separate steps, so a change that passes `bin/check` locally passes
 CI's lint and unit tests. One consequence: CI never exercises `bin/check`'s exit-75

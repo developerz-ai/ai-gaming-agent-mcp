@@ -6,9 +6,6 @@ on:
   pull_request:
     branches: [main]
 
-env:
-  CI: true  # Signals to skip integration tests
-
 permissions:
   contents: read
 
@@ -50,12 +47,42 @@ jobs:
         working-directory: apps/ai-gaming-agent-mcp
         run: uv run pytest tests/ --ignore=tests/integration -v
 
-  # Integration tests are LOCAL ONLY - they require a real display
-  # Run locally with: cd apps/ai-gaming-agent-mcp && uv run pytest tests/integration -v
-  #
-  # Why integration tests can't run in CI:
-  # - Require real display (X11/Wayland/Windows/macOS desktop)
-  # - Perform actual mouse movements and clicks
-  # - Open real applications (terminals)
-  # - Need tesseract-ocr for OCR verification
-  # - Could interfere with other processes
+  # The GUI and OCR tests: real windows, mouse, keyboard and screenshots, on a virtual display with a
+  # window manager (new windows get the focus, Alt+F4 closes them). A missing display, terminal or
+  # tesseract fails here instead of skipping (tests/integration/conftest.py).
+  gui:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: true
+          cache-dependency-glob: apps/ai-gaming-agent-mcp/uv.lock
+
+      - name: Set up Python
+        run: uv python install 3.12
+
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            xvfb xauth openbox xterm xclip scrot fonts-dejavu-core tesseract-ocr
+
+      - name: Install dependencies
+        working-directory: apps/ai-gaming-agent-mcp
+        run: uv sync --extra dev --extra integration
+
+      - name: Run GUI tests
+        working-directory: apps/ai-gaming-agent-mcp
+        env:
+          XENVIRONMENT: ${{ github.workspace }}/apps/ai-gaming-agent-mcp/tests/integration/Xresources
+        run: |
+          xvfb-run -a -s "-screen 0 1280x800x24" bash -euc '
+            openbox --startup "touch $RUNNER_TEMP/wm-ready" &
+            timeout 20 sh -c "until [ -e $RUNNER_TEMP/wm-ready ]; do sleep 0.1; done"
+            uv run pytest tests/integration -v
+          '

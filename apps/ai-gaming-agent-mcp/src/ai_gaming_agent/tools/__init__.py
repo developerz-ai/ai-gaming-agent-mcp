@@ -14,6 +14,8 @@ Import tools directly from submodules to avoid GUI dependency issues:
 """
 
 import importlib
+import os
+import sys
 from types import ModuleType
 
 __all__ = [
@@ -78,6 +80,19 @@ _MODULE_MAP = {
 }
 
 
+def _declare_x11_session() -> None:
+    """Say the session is X11 when it is and nobody did.
+
+    pyscreeze picks its screenshot tool from XDG_SESSION_TYPE when it is imported. A virtual display
+    (bin/dev), a service or an ssh login does not set it to "x11", and then pyscreeze ignores scrot and
+    every screenshot fails.
+    """
+    env = os.environ
+    x11_only = sys.platform.startswith("linux") and env.get("DISPLAY") and not env.get("WAYLAND_DISPLAY")
+    if x11_only and env.get("XDG_SESSION_TYPE") != "wayland":
+        env["XDG_SESSION_TYPE"] = "x11"
+
+
 def _load_pyautogui() -> ModuleType:
     """Load lazily, containing dependency exits only at the import boundary."""
     tk_guidance = (
@@ -85,6 +100,7 @@ def _load_pyautogui() -> ModuleType:
         "on Debian/Ubuntu, install python3-tk (sudo apt install python3-tk). "
         "This addresses missing Tk support, not other display or dependency errors."
     )
+    _declare_x11_session()
     try:
         import pyautogui
     except SystemExit as exc:
