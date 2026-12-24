@@ -69,7 +69,8 @@ jobs:
       - name: Install system dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y xvfb xauth openbox xterm xclip scrot fonts-dejavu-core python3-tk python3-dev tesseract-ocr
+          sudo apt-get install -y --no-install-recommends \
+            xvfb xauth openbox xterm xclip scrot fonts-dejavu-core tesseract-ocr
 
       - name: Install dependencies
         working-directory: apps/ai-gaming-agent-mcp
@@ -78,10 +79,11 @@ jobs:
       - name: Run GUI tests
         working-directory: apps/ai-gaming-agent-mcp
         env:
+          XDG_SESSION_TYPE: x11 # pyscreeze uses scrot only when the session says it is X11
           XENVIRONMENT: ${{ github.workspace }}/apps/ai-gaming-agent-mcp/tests/integration/Xresources
         run: |
           xvfb-run -a -s "-screen 0 1280x800x24" bash -euc '
             openbox --startup "touch $RUNNER_TEMP/wm-ready" &
-            timeout 20 bash -c "until [ -e $RUNNER_TEMP/wm-ready ]; do sleep 0.1; done"
+            timeout 20 sh -c "until [ -e $RUNNER_TEMP/wm-ready ]; do sleep 0.1; done"
             uv run pytest tests/integration -v
           '
