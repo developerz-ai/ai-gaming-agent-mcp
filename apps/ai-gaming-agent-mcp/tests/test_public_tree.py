@@ -33,7 +33,7 @@ HOST = re.compile(r"\b(?:[a-z0-9-]+\.)+" + re.escape(DOMAIN) + r"\b", re.IGNOREC
 ID_PREFIXES = ["tsk", "run", "rvo", "pex", "rtk"]
 INTERNAL_ID = re.compile(r"\b(?:" + "|".join(ID_PREFIXES) + r")_[0-9a-f]{12,}\b")
 MACHINERY = "-".join(["dz", "runner"])
-PUBLIC_MCP_SERVERS = {"codegraph"}
+PUBLIC_MCP_SERVERS = {"ulsp"}
 
 
 def internal_hosts(text: str) -> list[str]:
@@ -100,9 +100,9 @@ def test_machinery_rule_fires() -> None:
 
 
 def test_mcp_rule_fires_on_a_server_outside_the_public_tools() -> None:
-    config = json.dumps({"mcpServers": {"codegraph": {}, "internal": {"url": f"https://mcp.{DOMAIN}"}}})
+    config = json.dumps({"mcpServers": {"ulsp": {}, "internal": {"url": f"https://mcp.{DOMAIN}"}}})
     assert non_public_mcp_servers(config) == ["internal"]
-    assert non_public_mcp_servers(json.dumps({"mcpServers": {"codegraph": {}}})) == []
+    assert non_public_mcp_servers(json.dumps({"mcpServers": {"ulsp": {}}})) == []
 
 
 # The tree.
