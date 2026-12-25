@@ -30,6 +30,8 @@ VLM_REQUIREMENT = f"ai-gaming-agent[vlm] @ {GIT_REQUIREMENT}"
 DOC_COMMAND_FILES = (
     "README.md",
     "CLAUDE.md",
+    "docs/agent-reference/commands-and-configuration.md",
+    "docs/agent-reference/workflows-and-changes.md",
     "docs/integration-testing.md",
     "docs/testing.md",
     ".claude/skills/integration-gui/SKILL.md",
@@ -298,6 +300,12 @@ def test_documented_commands_do_not_change_the_callers_working_directory():
                 violations.append(f"{relative}: {unit.strip()}")
 
     assert not violations, "documented commands must run in a subshell: " + "; ".join(violations)
+
+
+def test_claude_md_stays_small() -> None:
+    """Every agent session loads CLAUDE.md whole: reference detail belongs in docs/, behind a pointer."""
+    size = (REPO_ROOT / "CLAUDE.md").stat().st_size
+    assert size <= 16_000, f"CLAUDE.md is {size} bytes; move detail to docs/"
 
 
 def test_httpx_optional_dependencies_are_documented() -> None:

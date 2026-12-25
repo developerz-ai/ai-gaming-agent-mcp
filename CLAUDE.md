@@ -69,59 +69,7 @@ The application lives in `apps/ai-gaming-agent-mcp/` - its own uv project with i
 from that directory (`(cd apps/ai-gaming-agent-mcp && <command>)`); the repository root only
 registers the app as a uv workspace member.
 
-```
-apps/ai-gaming-agent-mcp/
-├── src/ai_gaming_agent/
-│   ├── __init__.py              # Package version
-│   ├── cli.py                   # CLI commands (serve, init, config)
-│   ├── config.py                # Configuration management (JSON file)
-│   ├── server.py                # MCP server implementation (stdio transport)
-│   ├── http_server.py           # FastAPI + SSE HTTP server with Bearer token auth
-│   └── tools/                   # 23 MCP tools
-│       ├── screen.py            # screenshot, get_screen_size
-│       ├── mouse.py             # click, move_to, drag_to, scroll
-│       ├── keyboard.py          # type_text, press_key, hotkey
-│       ├── files.py             # read/write/list/upload/download
-│       ├── system.py            # execute_command, focus_window
-│       ├── workflow.py          # run_workflow, demo_terminal_workflow
-│       └── vlm.py               # analyze_screen (optional Ollama integration)
-│
-├── tests/
-│   ├── test_config.py           # Unit tests for config
-│   ├── test_tools.py            # Unit tests for tools
-│   ├── test_http_server.py      # Unit tests for HTTP/SSE server
-│   ├── test_workflow.py         # Unit tests for workflow tools
-│   ├── test_vlm.py              # Unit tests for VLM tool
-│   ├── test_cli.py              # Unit tests for CLI
-│   ├── test_layout.py           # Layout pins (uv workspace, documented commands)
-│   └── integration/             # GUI and OCR tests (CI job `gui`)
-│       ├── test_gui_automation.py
-│       ├── test_demo_workflow.py
-│       └── test_full_workflow.py
-```
-
-### Repository structure
-
-| Path | Responsibility |
-|------|----------------|
-| `pyproject.toml` | Repository root workspace manifest; registers the app as a member and is not a buildable project. |
-| `bin/` | `setup`, `dev`, `check`, and `stop` helpers; each runs uv inside the app directory. |
-| `docs/` | Documentation; see the Documentation index below. |
-| `apps/ai-gaming-agent-mcp/src/ai_gaming_agent/__init__.py` | Package version. |
-| `apps/ai-gaming-agent-mcp/src/ai_gaming_agent/cli.py` | CLI commands and transport selection. |
-| `apps/ai-gaming-agent-mcp/src/ai_gaming_agent/config.py` | Pydantic configuration and JSON persistence. |
-| `apps/ai-gaming-agent-mcp/src/ai_gaming_agent/server.py` | Stdio MCP server and tool registry. |
-| `apps/ai-gaming-agent-mcp/src/ai_gaming_agent/http_server.py` | FastAPI/SSE HTTP transport and authentication. |
-| `apps/ai-gaming-agent-mcp/src/ai_gaming_agent/tools/screen.py` | Screen capture and dimensions. |
-| `apps/ai-gaming-agent-mcp/src/ai_gaming_agent/tools/mouse.py` | Pointer control. |
-| `apps/ai-gaming-agent-mcp/src/ai_gaming_agent/tools/keyboard.py` | Text and key input. |
-| `apps/ai-gaming-agent-mcp/src/ai_gaming_agent/tools/files.py` | File operations and path validation. |
-| `apps/ai-gaming-agent-mcp/src/ai_gaming_agent/tools/system.py` | Commands, processes, windows, and system information. |
-| `apps/ai-gaming-agent-mcp/src/ai_gaming_agent/tools/workflow.py` | Workflow execution and tool dispatch. |
-| `apps/ai-gaming-agent-mcp/src/ai_gaming_agent/tools/vlm.py` | Optional Ollama screen analysis. |
-| `apps/ai-gaming-agent-mcp/src/ai_gaming_agent/tools/__init__.py` | Lazy public exports for MCP tools. |
-| `apps/ai-gaming-agent-mcp/tests/test_*.py` | Unit tests: CLI, config, HTTP server, tools, VLM, and workflows. |
-| `apps/ai-gaming-agent-mcp/tests/integration/` | Display-dependent GUI and OCR integration tests; CI runs them on a virtual display. |
+Per-file responsibilities: [`docs/agent-reference/project-layout.md`](docs/agent-reference/project-layout.md), read it to find or add a file.
 
 ## Finding code: ulsp
 
@@ -138,83 +86,7 @@ Ask the `ulsp` MCP server before a grep and read loop: `explore` for where somet
 
 CLI entry point: `gaming-agent`. Common subcommands are `gaming-agent init --password secret`, `gaming-agent serve` (HTTP by default), `gaming-agent serve --transport stdio`, and `gaming-agent config`.
 
-### Key Commands
-
-```bash
-# Development (run from the repository root; the app lives in apps/ai-gaming-agent-mcp)
-(cd apps/ai-gaming-agent-mcp && uv sync --extra dev)    # Install dependencies
-(cd apps/ai-gaming-agent-mcp && uv run ruff check src tests)    # Lint
-(cd apps/ai-gaming-agent-mcp && uv run pytest tests/ --ignore=tests/integration -v)  # Unit tests (CI)
-(cd apps/ai-gaming-agent-mcp && uv run pytest tests/integration -v)     # GUI tests (CI job `gui`; moves your mouse if run on your desktop)
-(cd apps/ai-gaming-agent-mcp && uv run pytest tests/integration/test_full_workflow.py -v)  # Test complete workflow
-
-# Running the server
-gaming-agent init --password secret              # Create config
-gaming-agent serve                               # Start HTTP/SSE server
-gaming-agent serve --transport stdio             # Start stdio server (for parent MCP)
-gaming-agent config                              # Show config
-
-# Quick workflow test
-(cd apps/ai-gaming-agent-mcp && uv run examples/terminal_demo.py --password secret)  # Run demo terminal workflow
-```
-
-## Configuration
-
-Server configuration lives at `~/.gaming-agent/config.json`:
-
-```json
-{
-  "server": {
-    "host": "0.0.0.0",
-    "port": 8765,
-    "password": "your-secure-password",
-    "allowed_hosts": ["localhost:*", "127.0.0.1:*", "[::1]:*"],
-    "allowed_origins": ["http://localhost:*", "http://127.0.0.1:*", "http://[::1]:*"]
-  },
-  "vlm": {
-    "enabled": false,
-    "provider": "ollama",
-    "model": "qwen2.5-vl:3b",
-    "endpoint": "http://localhost:11434"
-  },
-  "security": {
-    "allowed_paths": ["/home/user/games"],
-    "blocked_commands": ["rm -rf", "format", "del /f", "mkfs"],
-    "max_command_timeout": 30
-  },
-  "features": {
-    "screenshot": true,
-    "file_access": true,
-    "command_execution": true,
-    "mouse_control": true,
-    "keyboard_control": true
-  }
-}
-```
-
-### Configuration defaults
-
-Configuration is stored at `~/.gaming-agent/config.json`. Environment overrides use the `GAMING_AGENT_` prefix and `__` for nested fields, such as `GAMING_AGENT_SERVER__PORT`.
-
-| Setting | Default | Note |
-|---------|---------|------|
-| `server.host` | `0.0.0.0` | Bind address. |
-| `server.port` | `8765` | HTTP port. |
-| `server.password` | empty string | Empty password causes HTTP authentication requests to be rejected with 403. |
-| `server.allowed_hosts` | `["localhost:*", "127.0.0.1:*", "[::1]:*"]` | Host headers accepted by the MCP endpoints; loopback only by default. A remote PC must list its own host (e.g. `192.168.1.100:8765`) or every `/mcp` request is refused with 421. Override with `GAMING_AGENT_SERVER__ALLOWED_HOSTS` (JSON array value). |
-| `server.allowed_origins` | `["http://localhost:*", "http://127.0.0.1:*", "http://[::1]:*"]` | Origin headers accepted by the MCP endpoints; loopback only by default. A disallowed Origin is refused with 403. Override with `GAMING_AGENT_SERVER__ALLOWED_ORIGINS` (JSON array value). |
-| `vlm.enabled` | `false` | VLM is optional. |
-| `vlm.provider` | `ollama` | Supported provider when enabled. |
-| `vlm.model` | `qwen2.5-vl:3b` | Model name. |
-| `vlm.endpoint` | `http://localhost:11434` | Ollama endpoint. |
-| `security.allowed_paths` | `[]` | Empty means unrestricted file paths. |
-| `security.blocked_commands` | `["rm -rf", "format", "del /f", "mkfs"]` | Command blocklist. |
-| `security.max_command_timeout` | `30` | Seconds. |
-| `features.screenshot` | `true` | Feature toggle. |
-| `features.file_access` | `true` | Feature toggle. |
-| `features.command_execution` | `true` | Feature toggle. |
-| `features.mouse_control` | `true` | Feature toggle. |
-| `features.keyboard_control` | `true` | Feature toggle. |
+Copy-paste uv commands, running the server, and the config file with every default: [`docs/agent-reference/commands-and-configuration.md`](docs/agent-reference/commands-and-configuration.md).
 
 ## MCP tools (23)
 
@@ -234,25 +106,6 @@ The registry in `apps/ai-gaming-agent-mcp/src/ai_gaming_agent/server.py` and exp
 
 The server supports both **stdio** (for parent MCP) and **HTTP/SSE** (for remote clients) transports:
 
-### HTTP Endpoint
-- **URL:** `http://PC_IP:8765/mcp`
-- **Auth:** Bearer token (configured password in config.json)
-- **Protocol:** Server-Sent Events (SSE) for incoming messages + POST for outgoing messages
-- **Health Check:** `GET http://PC_IP:8765/health` (no auth required)
-
-### Starting HTTP Server
-```bash
-gaming-agent serve --transport http
-# or use default (which is http)
-gaming-agent serve
-```
-
-### Remote Connection Example
-```bash
-curl -H "Authorization: Bearer your-password" http://localhost:8765/health
-# Returns: {"status": "ok", "version": "0.2.0"}
-```
-
 ### Security
 - Password stored in `~/.gaming-agent/config.json`
 - All HTTP requests require Bearer token authentication
@@ -269,137 +122,9 @@ curl -H "Authorization: Bearer your-password" http://localhost:8765/health
 
 Use HTTPS in production. The HTTP server exposes GUI automation on the configured bind address and port.
 
-## Workflow Automation
+## Workflow tools and making changes
 
-The platform includes two new workflow tools for executing sequences of actions:
-
-### `demo_terminal_workflow(text: str)`
-A ready-made workflow that:
-1. Detects platform and terminal
-2. Opens a new terminal window
-3. Types the provided text (uses fast paste input by default for speed)
-4. Presses Enter to execute
-5. Captures screenshot
-6. Closes the terminal
-
-**Perfect for:** Testing, demos, and simple terminal commands.
-
-**Example:**
-```json
-{
-  "tool": "demo_terminal_workflow",
-  "args": { "text": "echo hello world" }
-}
-```
-
-### `run_workflow(steps: list[dict])`
-A generic workflow executor that chains multiple actions:
-1. Accepts array of steps
-2. Executes each step sequentially
-3. Supports delays between steps (`wait_ms`)
-4. Returns success/failure for each step
-5. Optional error handling strategies
-
-**Perfect for:** Complex automation sequences, batch operations.
-
-**Example with character-by-character typing:**
-```json
-{
-  "tool": "run_workflow",
-  "args": {
-    "steps": [
-      {
-        "tool": "execute_command",
-        "args": { "command": "gnome-terminal" },
-        "wait_ms": 1500
-      },
-      {
-        "tool": "type_text",
-        "args": { "text": "python script.py" },
-        "wait_ms": 200
-      },
-      {
-        "tool": "press_key",
-        "args": { "key": "enter" }
-      },
-      {
-        "tool": "screenshot",
-        "args": {}
-      }
-    ]
-  }
-}
-```
-
-**Example with fast paste input (recommended for long text):**
-```json
-{
-  "tool": "run_workflow",
-  "args": {
-    "steps": [
-      {
-        "tool": "execute_command",
-        "args": { "command": "gnome-terminal" },
-        "wait_ms": 1500
-      },
-      {
-        "tool": "type_text",
-        "args": { "text": "echo 'Long text here' && python script.py", "use_paste": true },
-        "wait_ms": 200
-      },
-      {
-        "tool": "press_key",
-        "args": { "key": "enter" }
-      },
-      {
-        "tool": "screenshot",
-        "args": {}
-      }
-    ]
-  }
-}
-```
-
-## Fast Text Input with `use_paste` Parameter
-
-The `type_text` tool now supports a `use_paste` parameter for significantly faster text input, especially useful for long strings or commands:
-
-### How It Works
-- **`use_paste=True`:** Copies text to clipboard and pastes using Ctrl+V (Linux/Windows) or Cmd+V (macOS)
-  - ⚡ **Much faster** for long text (especially important for automation)
-  - ✓ **Platform-aware** (automatically uses correct hotkey)
-  - ✓ **Clipboard-safe** (saves and restores original clipboard content)
-
-- **`use_paste=False` (default):** Character-by-character typing via pyautogui
-  - ✓ Works in all applications (including games)
-  - Can be slow for long text strings
-  - Controllable via `interval` parameter for game input
-
-### Use Cases
-- **Terminal commands:** Use `use_paste=True` for faster script input
-- **Form filling:** Use `use_paste=True` for long text entries
-- **Game input:** Use `use_paste=False` (default) for realistic character-by-character input
-- **Credentials:** Consider security implications when pasting sensitive data
-
-### Example: Fast Terminal Input
-```python
-# Slow (character-by-character)
-type_text("python train_model.py --epochs 100 --lr 0.001")
-
-# Fast (clipboard paste)
-type_text("python train_model.py --epochs 100 --lr 0.001", use_paste=True)
-```
-
-### In Workflows
-```json
-{
-  "tool": "type_text",
-  "args": {
-    "text": "long command here",
-    "use_paste": true
-  }
-}
-```
+Read [`docs/agent-reference/workflows-and-changes.md`](docs/agent-reference/workflows-and-changes.md) before you change the workflow tools or `type_text`, or add a tool: examples, `use_paste`, and the change-and-validate steps.
 
 ## Testing
 
@@ -447,42 +172,6 @@ These files are authoritative for their areas; do not duplicate their detailed r
 | `docs/README.md` | Documentation index. |
 | `apps/ai-gaming-agent-mcp/examples/terminal_demo.py` | Standalone Python script for terminal workflow demo. |
 | `apps/ai-gaming-agent-mcp/idea.md` | Full architecture specification. |
-
-## Development Workflow
-
-When working on this project, follow this pattern:
-
-### 1. Understanding a New Feature
-- Read the relevant tool file in `apps/ai-gaming-agent-mcp/src/ai_gaming_agent/tools/`
-- Check the corresponding test file in `apps/ai-gaming-agent-mcp/tests/`
-- Review the documentation in `docs/`
-
-### 2. Making Changes
-- Edit tool implementation (e.g., `apps/ai-gaming-agent-mcp/src/ai_gaming_agent/tools/workflow.py`)
-- Update tool registry in `apps/ai-gaming-agent-mcp/src/ai_gaming_agent/server.py`
-- Update tool exports in `apps/ai-gaming-agent-mcp/src/ai_gaming_agent/tools/__init__.py`
-- Add unit tests in `apps/ai-gaming-agent-mcp/tests/test_*.py`
-- Add integration tests if GUI interaction needed in `apps/ai-gaming-agent-mcp/tests/integration/`
-
-### 3. Validating Changes
-```bash
-# Unit tests (no display required - runs in CI)
-(cd apps/ai-gaming-agent-mcp && uv run pytest tests/ --ignore=tests/integration -v)
-
-# Integration tests (requires display - CI job `gui`)
-(cd apps/ai-gaming-agent-mcp && uv run pytest tests/integration -v)
-
-# Linting and type checking
-(cd apps/ai-gaming-agent-mcp && uv run ruff check src tests)
-```
-
-### 4. Important Notes
-- **HTTP Server:** Default transport is HTTP/SSE (set in `cli.py` `cmd_serve()`)
-- **MCP Server API:** `server.py` registers handlers through the `Server(...)` constructor - `on_list_tools=_list_tools`, `on_call_tool=_call_tool`, each called as `(ctx, params)`. mcp 2 has no `@server.list_tools()` / `@server.call_tool()` decorators, so a new tool is a `TOOL_DEFINITIONS` entry plus a `TOOL_HANDLERS` mapping, never a decorated function
-- **Lazy Imports:** GUI modules (pyautogui, PIL) use lazy imports to avoid breaking CI
-- **VLM Optional:** `analyze_screen` returns error if Ollama not configured
-- **Workflow Engine:** All tools must be callable from `_get_tool_handler()` in `workflow.py`
-- **Fast Text Input:** Use `type_text(..., use_paste=True)` for clipboard-based fast input when typing long strings or commands
 
 ## Code Standards
 
