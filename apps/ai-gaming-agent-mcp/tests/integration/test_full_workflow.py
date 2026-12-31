@@ -325,24 +325,23 @@ class TestWorkflowWithOcrVerification:
         """Test workflow and verify output text appears using OCR.
 
         This is the full end-to-end test:
-        1. Run demo_terminal_workflow with a unique string
+        1. Run demo_terminal_workflow with a fixed output phrase
         2. Capture screenshot
         3. Use OCR to verify the string appeared
         """
         import base64
         import io
-        import uuid
 
         from PIL import Image
 
         from ai_gaming_agent.tools.workflow import demo_terminal_workflow
 
-        # Generate unique string to verify
-        unique_id = str(uuid.uuid4())[:8]
-        expected_text = f"E2E_TEST_{unique_id}"
+        expected_text = "green meadow"
+        # Split a word with shell syntax so a wrapped prompt cannot show the output phrase.
+        command = 'echo green mea"dow"' if platform.system() != "Windows" else "echo green mea^dow"
 
         result = demo_terminal_workflow(
-            text=f'echo "{expected_text}"',
+            text=command,
             post_enter_wait_ms=1500,  # Give more time for output
         )
 
@@ -358,11 +357,8 @@ class TestWorkflowWithOcrVerification:
         print(f"Looking for: {expected_text}")
         print(f"OCR found (first 500 chars): {ocr_text[:500]}")
 
-        # Verify our unique text appears in OCR output
-        # Check for either full text or just the UUID part (OCR might have errors)
-        found = expected_text in ocr_text or unique_id in ocr_text
-
-        assert found, f"Expected '{expected_text}' not found in OCR output. OCR text: {ocr_text[:200]}..."
+        output_lines = [" ".join(line.lower().split()) for line in ocr_text.splitlines()]
+        assert expected_text in output_lines, f"Expected output line {expected_text!r}, got {ocr_text!r}"
 
         print("OCR verification passed!")
         print(f"Full workflow completed in {result['total_time_ms']}ms")

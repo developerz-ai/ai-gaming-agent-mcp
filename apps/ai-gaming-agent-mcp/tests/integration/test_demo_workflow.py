@@ -174,18 +174,17 @@ class TestDemoWorkflowWithOCR:
         """Test workflow and verify output text appears using OCR."""
         import base64
         import io
-        import uuid
 
         from PIL import Image
 
         from ai_gaming_agent.tools.workflow import demo_terminal_workflow
 
-        # Generate unique string to verify
-        unique_id = str(uuid.uuid4())[:8]
-        expected_text = f"AGENT_TEST_{unique_id}"
+        expected_text = "amber garden"
+        # Split a word with shell syntax so a wrapped prompt cannot show the output phrase.
+        command = 'echo amber gar"den"' if platform.system() != "Windows" else "echo amber gar^den"
 
         result = demo_terminal_workflow(
-            text=f'echo "{expected_text}"',
+            text=command,
             post_enter_wait_ms=1500,  # Give more time for output
         )
 
@@ -201,9 +200,8 @@ class TestDemoWorkflowWithOCR:
         print(f"Looking for: {expected_text}")
         print(f"OCR found (first 500 chars): {ocr_text[:500]}")
 
-        # Verify our unique text appears in OCR output
-        # Note: OCR might have minor errors, so we check partial match
-        assert expected_text in ocr_text or unique_id in ocr_text, f"Expected '{expected_text}' not found in OCR output"
+        output_lines = [" ".join(line.lower().split()) for line in ocr_text.splitlines()]
+        assert expected_text in output_lines, f"Expected output line {expected_text!r}, got {ocr_text!r}"
 
         print("OCR verification passed!")
 
