@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# Local pre-push lint and unit tests via bin/check. CI runs GUI integration
+# tests separately; passing this hook does not guarantee CI will pass.
+# ACTIVATE IT (once, per clone): git config core.hooksPath .githooks
+set -euo pipefail
+
+check_commit() (
+  commit=$(git rev-parse --verify "$1^{commit}")
+  source_repo=$(git rev-parse --path-format=absolute --git-common-dir)
+  git_env=$(git rev-parse --local-env-vars)
+
+  # Git commands inside the disposable checkout must use its own index and HEAD.
+  while IFS= read -r name; do
+    unset "$name"
+  done <<< "$git_env"
+
+  checkout=$(mktemp -d "${TMPDIR:-/tmp}/gaming-agent-pre-push.XXXXXXXX")
+  trap 'rm -rf -- "$checkout"' EXIT
+  # Borrow the objects without copying history or registering a worktree.
+  git clone --quiet --shared --no-checkout -- "$source_repo" "$checkout"
+  cd "$checkout"
+  git -c core.hooksPath=/dev/null checkout --quiet --detach "$commit"
+  # Do not sync dependencies into an environment selected in the caller's checkout.
+  unset UV_PROJECT_ENVIRONMENT VIRTUAL_ENV
+  bin/check
+)
+
+while IFS=' ' read -r local_ref local_oid _remote_ref _remote_oid; do
+  # A deletion has an all-zero local object ID and no commit to check.
+  [[ "$local_ref" == '(delete)' ]] && continue
+  check_commit "$local_oid" </dev/null
+done

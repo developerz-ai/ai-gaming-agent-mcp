@@ -1,15 +1,16 @@
 # AI-first scorecard
 
-> Written by the developerz.ai maintainer agent — established by dz-runner setup mode. Each onboarding run rewrites this file whole; the latest run wins, and the same card is stored on the platform.
+> This card is the repository's own — established by the developerz.ai maintainer agent for the maintainers of this repository; each onboarding run rewrites the file whole, the latest run wins, and the same card is stored on the platform.
 
-- Computed: 2026-11-03T15:59:15.598Z
+- Run: `run_4abfd78ea53249a6b019a3e5ec826678`
+- Computed: 2026-12-31T04:30:16.503Z
 - Proof: **proved** — every command ran green at head.
 - Score: 13 of 15 items ok
 
 ## `policy` — ok
 
-- .dz/maintainer/maintainer.yml established
-- .dz/maintainer/reviewer.md established
+- .dz/maintainer/maintainer.yml already present, left alone
+- .dz/maintainer/reviewer.md already present, left alone
 
 ## `brain` — ok
 
@@ -17,56 +18,51 @@
 
 ## `roster` — ok
 
-- .claude/agents/mcp-tools.md established
-- .claude/agents/http-transport.md established
-- .claude/agents/workflow-automation.md established
-- .claude/agents/gui-integration.md established
+- .claude/agents already present, left alone
 
 ## `skills` — ok
 
-- .claude/skills/verify-change/SKILL.md established
-- .claude/skills/integration-gui/SKILL.md established
+- .claude/skills already present, left alone
 
 ## `scripts` — ok
 
-- bin/setup established
-- bin/dev established
-- bin/check established
-- bin/stop established
+- bin/setup already present, left alone
+- bin/dev already present, left alone
+- bin/check already present, left alone
+- bin/stop already present, left alone
 - down: ./bin/stop (bin)
-- ./bin/setup exited 0 at head (0.3s)
+- ./bin/setup exited 0 at head (0.4s)
 
 ## `wiring` — ok
 
-- .mcp.json established
+- .mcp.json already present, left alone
 
 ## `commands` — ok
 
-- .claude/commands/planx.md established
-- .claude/commands/feature.md established
+- .claude/commands already present, left alone
 
 ## `access` — gap
 
-- landed 0 of 1 asked
-- still missing: OLLAMA_ENDPOINT
+- landed 0 of 4 asked
+- still missing: OLLAMA_ENDPOINT, GAMING_AGENT_VLM__ENDPOINT, GAMING_AGENT_SERVER__PASSWORD, PASSWORD
 
 ## `layout` — gap
 
-- migration to the house layout filed as tasks
-- apps/ai-gaming-agent-mcp: 6 move(s) planned as one task
+- partial house layout
+- no packages/ at the repository root
 
 ## `smoke_test` — ok
 
 - apps/ai-gaming-agent-mcp/tests/test_workflow.py in the repository
-- run by ./bin/check exited 0 at head (4.2s)
+- run by ./bin/check exited 0 at head (48.1s)
 
 ## `env_example` — ok
 
-- .env.example established
+- .env.example already present, left alone
 
 ## `agents_md` — ok
 
-- AGENTS.md established
+- AGENTS.md already present, left alone
 
 ## `per_workspace_brains` — ok
 
@@ -75,8 +71,8 @@
 
 ## `docs_readme` — ok
 
-- docs/README.md established
+- docs/README.md already present, left alone
 
 ## `gate_proved` — ok
 
-- ./bin/check exited 0 at head (4.2s)
+- ./bin/check exited 0 at head (48.1s)
