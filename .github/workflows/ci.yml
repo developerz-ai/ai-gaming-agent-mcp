@@ -86,3 +86,10 @@ jobs:
             timeout 20 sh -c "until [ -e $RUNNER_TEMP/wm-ready ]; do sleep 0.1; done"
             uv run pytest tests/integration -v
           '
+
+      # The one place the pinned installer digest in bin/setup meets the real download.
+      - name: bin/setup on a machine that has no uv
+        run: |
+          mkdir -p "$RUNNER_TEMP/new-machine"
+          env -i HOME="$RUNNER_TEMP/new-machine" PATH=/usr/bin:/bin ./bin/setup
+          "$RUNNER_TEMP/new-machine/.local/bin/uv" --version

@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import hashlib
 import os
+import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -183,20 +185,31 @@ def test_toolchain_grading_failure_stays_red(tmp_path: Path, stage: str) -> None
 
 
 def _installer_tools(sandbox: Sandbox, *, pinned: bool) -> None:
-    """Fake the download: `curl` writes an installer that puts a working uv where it is told."""
-    for tool in ("cat", "chmod", "mkdir", "mktemp", "rm", "sh"):
+    """Fake the download, not the check: `curl` hands over an installer, `sha256sum` is the real one."""
+    for tool in ("cat", "chmod", "mkdir", "mktemp", "rm", "sh", "sha256sum"):
         executable = shutil.which(tool)
         assert executable is not None, f"test requires {tool}"
         (sandbox.tools / tool).symlink_to(executable)
     working = sandbox.uv(sandbox.root / "release", "installed") / "uv"
+    installer = sandbox.root / "installer.sh"
+    installer.write_text(
+        f'mkdir -p "$UV_INSTALL_DIR"\ncat "{working}" > "$UV_INSTALL_DIR/uv"\nchmod +x "$UV_INSTALL_DIR/uv"\n'
+    )
+    # The script pins the real installer's digest; here it pins the fake one's. CI's `gui` job runs
+    # setup against the real download, so a wrong digest in bin/setup is red there.
+    source = sandbox.launcher.read_text()
+    digest = hashlib.sha256(installer.read_bytes()).hexdigest()
+    patched, count = re.subn(r"(?m)^UV_INSTALLER_SHA256=[0-9a-f]{64}$", f"UV_INSTALLER_SHA256={digest}", source)
+    assert count == 1, "bin/setup pins exactly one installer digest"
+    sandbox.launcher.write_text(patched)
+    if not pinned:
+        installer.write_text(installer.read_text() + "# one byte more\n")
     sandbox.executable(
         sandbox.tools / "curl",
         'printf "curl|%s|\\n" "${@: -1}" >> "$TEST_LOG"\n'
         'while [ "$1" != "-o" ]; do shift; done\n'
-        f'printf \'mkdir -p "$UV_INSTALL_DIR"; cat "{working}" > "$UV_INSTALL_DIR/uv"; '
-        'chmod +x "$UV_INSTALL_DIR/uv"\\n\' > "$2"\n',
+        f'cat "{installer}" > "$2"\n',
     )
-    sandbox.executable(sandbox.tools / "sha256sum", f"exit {0 if pinned else 1}\n")
 
 
 def test_setup_installs_the_pinned_uv_when_only_a_dead_shim_exists(tmp_path: Path) -> None:
