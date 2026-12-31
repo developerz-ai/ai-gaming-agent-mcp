@@ -22,20 +22,21 @@ import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+import pytest
+
 # bin/ lives at the repository root; the app (src/, tests/) under apps/ai-gaming-agent-mcp.
 APP_ROOT = Path(__file__).resolve().parents[1]
 REPO_ROOT = APP_ROOT.parents[1]
 
-# The lint and unit-test commands the gate grades with. CI runs these two
-# itself as separate steps — it never invokes bin/check.
 GRADING_COMMANDS = (
-    "run ruff check src tests",
-    "run pytest tests/ --ignore=tests/integration -v",
+    "run --no-sync ruff check src tests",
+    "run --no-sync pytest tests/ --ignore=tests/integration -v",
+    "run --no-sync pytest tests/integration -v",
 )
 
-# The exact environment preparation bin/check performs. It must match CI's
-# `uv sync --extra dev` step — an `--inexact` variant would drift from CI.
 SYNC_COMMAND = "sync --extra dev"
+GUI_SYNC_COMMAND = "sync --extra dev --extra integration"
+CHECK_CALLS = ["--version", SYNC_COMMAND, *GRADING_COMMANDS[:2], GUI_SYNC_COMMAND, GRADING_COMMANDS[2]]
 
 
 def _run_script(
@@ -115,10 +116,16 @@ case "$*" in
     fi
     ;;
 esac
-case "$1 $2" in
-  "sync --extra") exit "${FAKE_UV_SYNC_EXIT:-0}" ;;
-  "run ruff") exit "${FAKE_UV_RUFF_EXIT:-0}" ;;
-  "run pytest") exit "${FAKE_UV_PYTEST_EXIT:-0}" ;;
+case "$*" in
+  "sync --extra dev") exit "${FAKE_UV_SYNC_EXIT:-0}" ;;
+  "sync --extra dev --extra integration") exit "${FAKE_UV_GUI_SYNC_EXIT:-0}" ;;
+  "run --no-sync ruff "*) exit "${FAKE_UV_RUFF_EXIT:-0}" ;;
+  "run --no-sync pytest tests/ "*) exit "${FAKE_UV_PYTEST_EXIT:-0}" ;;
+  "run --no-sync pytest tests/integration -v")
+    printf '%s\\n' "${CI:-}" "${DISPLAY:-}" "${XAUTHORITY:-}" "${XDG_SESSION_TYPE:-}" \
+      "${WAYLAND_DISPLAY:-}" "${WAYLAND_SOCKET:-}" "${XENVIRONMENT:-}" "$GATE_GUI_TMP" > "$FAKE_UV_ENV_LOG"
+    exit "${FAKE_UV_GUI_EXIT:-0}"
+    ;;
 esac
 exit 0
 """
@@ -315,6 +322,30 @@ def _serving_health(payload: bytes):
 # --- bin/check -------------------------------------------------------------
 
 
+def _check_sandbox(tmp_path: Path) -> Path:
+    # Exercise the real child shell and readiness check without any real X clients or server.
+    gui_tools = ("Xvfb", "xauth", "xterm", "xclip", "scrot", "tesseract")
+    for tool in gui_tools:
+        _write_fake(tmp_path, tool, "#!/usr/bin/env bash\nexit 99\n")
+    _write_fake(tmp_path, "fc-match", "#!/usr/bin/env bash\nprintf 'DejaVu Sans Mono'\n")
+    _write_fake(
+        tmp_path, "openbox", '#!/usr/bin/env bash\n[[ $1 == --startup ]] && sh -c "$2" || exit 99\nexec sleep 30\n'
+    )
+    _write_fake(
+        tmp_path,
+        "xvfb-run",
+        """#!/usr/bin/env bash
+[[ $1 == -a && $2 == -s && $3 == '-screen 0 1280x800x24 -nolisten tcp' ]] || exit 99
+[[ ! -v DISPLAY && ! -v XAUTHORITY && ! -v WAYLAND_DISPLAY && ! -v WAYLAND_SOCKET ]] || exit 98
+[[ -z ${FAKE_DISPLAY_FAILURE:-} ]] || exit 1
+export DISPLAY=:99 XAUTHORITY="$GATE_GUI_TMP/fake-xauth"
+shift 3
+exec "$@"
+""",
+    )
+    return _sandbox_path(tmp_path, *gui_tools, "xvfb-run", "openbox", "fc-match", "timeout", "touch")
+
+
 def test_check_without_uv_exits_75(tmp_path: Path) -> None:
     """An unavailable toolchain is an environment failure, not a red change."""
     sandbox = _sandbox_path(tmp_path)
@@ -331,7 +362,7 @@ def test_check_without_uv_exits_75(tmp_path: Path) -> None:
 
 def test_check_sync_failure_exits_75(tmp_path: Path) -> None:
     """Failure to prepare the environment prevents grading and exits 75."""
-    sandbox = _sandbox_path(tmp_path)
+    sandbox = _check_sandbox(tmp_path)
     result = _run_script(
         "check",
         path=sandbox,
@@ -344,7 +375,7 @@ def test_check_sync_failure_exits_75(tmp_path: Path) -> None:
 
 def test_check_ruff_failure_exits_1(tmp_path: Path) -> None:
     """Ruff errors mean the change is red."""
-    sandbox = _sandbox_path(tmp_path)
+    sandbox = _check_sandbox(tmp_path)
     result = _run_script(
         "check",
         path=sandbox,
@@ -357,7 +388,7 @@ def test_check_ruff_failure_exits_1(tmp_path: Path) -> None:
 
 def test_check_unit_test_failure_exits_1(tmp_path: Path) -> None:
     """Unit-test failures mean the change is red."""
-    sandbox = _sandbox_path(tmp_path)
+    sandbox = _check_sandbox(tmp_path)
     result = _run_script(
         "check",
         path=sandbox,
@@ -368,50 +399,88 @@ def test_check_unit_test_failure_exits_1(tmp_path: Path) -> None:
     assert result.returncode == 1, result.stderr
 
 
-def test_check_runs_unit_suite_with_integration_excluded(tmp_path: Path) -> None:
-    """The unit gate explicitly excludes the integration suite."""
-    sandbox = _sandbox_path(tmp_path)
+def test_check_runs_all_ci_checks_in_order_on_an_isolated_display(tmp_path: Path) -> None:
+    sandbox = _check_sandbox(tmp_path)
+    log = tmp_path / "uv.log"
+    env_log = tmp_path / "gui-env.log"
+    temp = tmp_path / "temp with spaces"
+    temp.mkdir()
+    result = _run_script(
+        "check",
+        path=sandbox,
+        home=tmp_path / "home",
+        fake_uv_log=log,
+        fake_uv_env_log=env_log,
+        extra_env={
+            "CI": "",
+            "DISPLAY": ":0",
+            "XAUTHORITY": "/desktop/.Xauthority",
+            "WAYLAND_DISPLAY": "wayland-0",
+            "WAYLAND_SOCKET": "12",
+            "XDG_SESSION_TYPE": "wayland",
+            "TMPDIR": str(temp),
+        },
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert log.read_text().splitlines() == CHECK_CALLS
+    ci, display, xauth, session, wayland, socket, resources, gui_tmp = env_log.read_text().splitlines()
+    assert (ci, display, xauth, session, wayland, socket) == ("true", ":99", f"{gui_tmp}/fake-xauth", "x11", "", "")
+    assert resources == str(APP_ROOT / "tests/integration/Xresources")
+    assert Path(gui_tmp).parent == temp
+    assert not Path(gui_tmp).exists()
+
+
+@pytest.mark.parametrize("stage", ["missing", "font", "sync", "display", "window_manager", "pytest"])
+def test_check_distinguishes_gui_environment_and_test_failures(tmp_path: Path, stage: str) -> None:
+    sandbox = _check_sandbox(tmp_path)
+    temp = tmp_path / "temp"
+    temp.mkdir()
+    controls = {"TMPDIR": str(temp)}
+    if stage == "missing":
+        (sandbox / "xclip").unlink()
+    elif stage == "font":
+        _write_fake(tmp_path, "fc-match", "#!/usr/bin/env bash\nprintf 'Liberation Mono'\n")
+    elif stage == "sync":
+        controls["FAKE_UV_GUI_SYNC_EXIT"] = "1"
+    elif stage == "display":
+        controls["FAKE_DISPLAY_FAILURE"] = "1"
+    elif stage == "window_manager":
+        _write_fake(tmp_path, "openbox", "#!/usr/bin/env bash\nexit 1\n")
+    else:
+        controls["FAKE_UV_GUI_EXIT"] = "75"  # Even pytest status 75 is a grading failure.
     log = tmp_path / "uv.log"
     result = _run_script(
         "check",
         path=sandbox,
         home=tmp_path / "home",
         fake_uv_log=log,
-        extra_env={"PATH": str(sandbox)},
+        extra_env=controls,
     )
 
-    assert result.returncode == 0, result.stderr
-    calls = log.read_text().splitlines()
-    for command in GRADING_COMMANDS:
-        assert command in calls
-
-
-def test_check_syncs_with_the_exact_command_ci_uses(tmp_path: Path) -> None:
-    """bin/check prepares the environment exactly as CI does.
-
-    CI runs `uv sync --extra dev` as its own dependency step. A different
-    invocation here would prepare a different tree than CI grades.
-    """
-    sandbox = _sandbox_path(tmp_path)
-    log = tmp_path / "uv.log"
-    result = _run_script(
-        "check",
-        path=sandbox,
-        home=tmp_path / "home",
-        fake_uv_log=log,
-        extra_env={"PATH": str(sandbox)},
-    )
-
-    assert result.returncode == 0, result.stderr
-    calls = log.read_text().splitlines()
-    assert SYNC_COMMAND in calls
-    # No `--inexact` variant: the sync must be the same one CI runs.
-    assert not any("inexact" in call for call in calls)
+    assert "check: ok" not in result.stdout
+    assert not list(temp.iterdir())
+    if stage == "pytest":
+        assert result.returncode == 1, result.stderr
+        assert "GUI/OCR test suite failed" in result.stderr
+        assert log.read_text().splitlines() == CHECK_CALLS
+    elif stage == "sync":
+        assert result.returncode == 75, result.stderr
+        assert f"uv {GUI_SYNC_COMMAND} failed" in result.stderr
+        assert log.read_text().splitlines() == CHECK_CALLS[:-1]
+    elif stage == "font":
+        assert result.returncode == 75, result.stderr
+        assert "missing DejaVu Sans Mono for terminal OCR" in result.stderr
+        assert log.read_text().splitlines() == ["--version"]
+    else:
+        assert result.returncode == 75, result.stderr
+        assert ("missing GUI/OCR tools: xclip" if stage == "missing" else "isolated GUI test display") in result.stderr
+        assert GRADING_COMMANDS[-1] not in log.read_text().splitlines()
 
 
 def test_check_does_not_grade_when_the_environment_is_unreachable(tmp_path: Path) -> None:
     """A failed sync must stop the gate before lint or tests run."""
-    sandbox = _sandbox_path(tmp_path)
+    sandbox = _check_sandbox(tmp_path)
     log = tmp_path / "uv.log"
     result = _run_script(
         "check",
@@ -423,15 +492,13 @@ def test_check_does_not_grade_when_the_environment_is_unreachable(tmp_path: Path
     )
 
     assert result.returncode == 75, result.stderr
-    calls = log.read_text().splitlines()
-    for command in GRADING_COMMANDS:
-        assert command not in calls
+    assert log.read_text().splitlines() == ["--version", SYNC_COMMAND]
 
 
 def test_check_does_not_claim_that_ci_invokes_it() -> None:
     """The gate's own header must not misdescribe where CI runs the checks.
 
-    CI runs the lint and unit-test commands directly; it never invokes
+    CI runs lint and both test suites directly; it never invokes
     bin/check, so the header must not say it does.
     """
     header = (REPO_ROOT / "bin" / "check").read_text()

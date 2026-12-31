@@ -11,17 +11,15 @@ applies: [python]
 
 ## The one gate
 
-`bin/check` is the local gate.
-CI does **not** invoke `bin/check` — `.github/workflows/ci.yml` runs the same two
-commands itself as separate steps, so a change that passes `bin/check` locally passes
-CI's lint and unit tests. One consequence: CI never exercises `bin/check`'s exit-75
-"environment unreachable" path, because CI runs the commands directly.
+`bin/check` is the local gate for Ruff, unit tests, and strict GUI/OCR tests.
+CI runs those checks directly in `.github/workflows/ci.yml`, not via `bin/check`.
+The clean-home uv bootstrap smoke stays in CI because it verifies fresh-machine provisioning.
 
 | Step | Command | What it is |
 |------|---------|------------|
-| install | `bin/setup` | checks xvfb, xauth, scrot, python3-tk, python3-dev and tesseract-ocr with dpkg-query, installs only the absent ones — skipping any it cannot install instead of aborting — and always ends with `uv sync --extra dev` inside `apps/ai-gaming-agent-mcp`, failing with exit 75 if that sync cannot complete |
+| install | `bin/setup` | Installs missing Linux GUI/OCR packages when possible, bootstraps pinned uv when needed, and runs `uv sync --extra dev`. Environment preparation failures exit 75. |
 | run | `bin/dev` | starts (from `apps/ai-gaming-agent-mcp`) `uv run gaming-agent serve --transport http --host 127.0.0.1 --port 8765 --password onboarding-check` in the foreground — it preflights the port (exit 0 only when /health answers with this checkout's own healthy payload, exit 75 when anything else holds the port), then takes a display: a DISPLAY that accepts an authenticated X connection, else xvfb-run, else a hand-rolled Xvfb on a free :90–:120 with a generated authority cookie (exit 75 when no display is available). It tears down the server, the virtual display and its temp files when it exits — start it in the background when you need a running stack |
-| prove | `bin/check` | from `apps/ai-gaming-agent-mcp`, prepares the environment (`uv sync --extra dev`), then grades with `uv run ruff check src tests` and `uv run pytest tests/ --ignore=tests/integration -v` — it exits 75 when the environment is unreachable and 1 when the change is red (see the exit codes below) |
+| prove | `bin/check` | Syncs `dev` only for Ruff and unit pytest (excluding integration), as CI's `test` job does. Then syncs `dev` and `integration` for `pytest tests/integration -v` on isolated Xvfb with openbox and CI's Xresources. Any GUI skip fails, as in CI. |
 | stop | `bin/stop` | true — stops the stack when your session ends — do not stop it yourself mid-task. `bin/dev` cleans up its own server and virtual display when it exits, so `bin/stop` has nothing left to stop |
 
 ## Rules
@@ -38,14 +36,11 @@ red. Exit 1 cannot carry that difference, so one code is reserved:
 | Exit | Means | What the caller does |
 |------|-------|----------------------|
 | 0 | the change passes | commit it |
-| 75 | a resource the gate NEEDS is unreachable (uv, the project environment, a database, a service, a credential) — it refused to grade | refuse the commit, and blame the environment, never the change |
+| 75 | a required resource was unavailable, so the gate could not finish grading | refuse the commit and fix the environment |
 | any other non-zero | the gate ran and the change is red | refuse the commit, and blame the change |
 
-- Guard preconditions FIRST and `exit 75` when one is unmet. `exit 1` there tells the
-  caller your change is broken when it is your environment that is. `bin/check`
-  reserves 75 for exactly two cases: uv is not installed, and `uv sync --extra dev`
-  could not prepare the project environment.
-- These exit codes are a `bin/check` contract. CI runs the lint and unit-test
-  commands directly, so CI reports only pass/fail — it has no exit-75 channel.
+- Reserve 75 for unavailable prerequisites: no runnable uv, failed dependency sync,
+  missing GUI tools or font, or failure to start the isolated display and window manager.
+- Ruff or pytest failures exit 1. CI runs the checks directly and has no exit-75 channel.
 - Changed a dependency? Re-run `bin/setup` before `bin/check`, or you are proving a stale tree.
 - Add the test that fails first, then the fix — a green run that never went red proves nothing.

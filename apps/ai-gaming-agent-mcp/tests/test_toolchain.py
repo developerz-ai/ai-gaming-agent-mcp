@@ -13,7 +13,12 @@ import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 SYNC = "sync --extra dev"
-GRADING = ["run ruff check src tests", "run pytest tests/ --ignore=tests/integration -v"]
+GUI_SYNC = "sync --extra dev --extra integration"
+GRADING = [
+    "run --no-sync ruff check src tests",
+    "run --no-sync pytest tests/ --ignore=tests/integration -v",
+    "run --no-sync pytest tests/integration -v",
+]
 FALLBACKS = [".local/share/mise/shims", ".local/bin", ".cargo/bin"]
 
 
@@ -42,6 +47,16 @@ class Sandbox:
             self.tools / "mise",
             'printf "mise %s\\n" "$*" >> "$TEST_LOG"\nexit 1\n',
         )
+        if script == "check":
+            for tool in ("env", "mktemp", "rm", "sh", "sleep", "timeout", "touch"):
+                executable = shutil.which(tool)
+                assert executable is not None, f"test requires {tool}"
+                (self.tools / tool).symlink_to(executable)
+            for tool in ("Xvfb", "xauth", "xterm", "xclip", "scrot", "tesseract"):
+                self.executable(self.tools / tool, "exit 99\n")
+            self.executable(self.tools / "fc-match", "printf 'DejaVu Sans Mono'\n")
+            self.executable(self.tools / "openbox", 'sh -c "$2" || exit 1\nexec sleep 30\n')
+            self.executable(self.tools / "xvfb-run", 'shift 3\nexec "$@"\n')
 
     @staticmethod
     def executable(path: Path, body: str) -> None:
@@ -56,9 +71,10 @@ class Sandbox:
         else:
             body += """case "$*" in
   --version) printf 'uv 0.test\n' ;;
-  'sync --extra dev') echo 'sync output'; exit "${SYNC_EXIT:-0}" ;;
-  'run ruff check src tests') echo 'ruff output'; exit "${RUFF_EXIT:-0}" ;;
-  'run pytest tests/ --ignore=tests/integration -v') echo 'pytest output'; exit "${PYTEST_EXIT:-0}" ;;
+  'sync --extra dev'|'sync --extra dev --extra integration') echo 'sync output'; exit "${SYNC_EXIT:-0}" ;;
+  'run --no-sync ruff check src tests') echo 'ruff output'; exit "${RUFF_EXIT:-0}" ;;
+  'run --no-sync pytest tests/ --ignore=tests/integration -v') echo 'pytest output'; exit "${PYTEST_EXIT:-0}" ;;
+  'run --no-sync pytest tests/integration -v') echo 'gui output'; exit "${GUI_EXIT:-0}" ;;
   *) exit 99 ;;
 esac
 """
@@ -95,7 +111,9 @@ esac
         return calls
 
     def expected(self) -> list[str]:
-        return ["--version", SYNC, *(GRADING if self.script == "check" else [])]
+        if self.script == "check":
+            return ["--version", SYNC, *GRADING[:2], GUI_SYNC, GRADING[2]]
+        return ["--version", SYNC]
 
 
 @pytest.fixture(params=["setup", "check"])
@@ -162,14 +180,17 @@ def test_toolchain_failed_sync_never_retries_or_grades(sandbox: Sandbox) -> None
     result = sandbox.run(shim, working, SYNC_EXIT="23")
     assert result.returncode == 75, result.stderr
     assert "sync output" in result.stdout
-    assert "uv sync --extra dev failed" in result.stderr
+    assert f"uv {SYNC} failed" in result.stderr
     assert sandbox.calls("working") == ["--version", SYNC]
     assert sandbox.calls("alternate") == []
     assert sandbox.calls("broken") == ["--version"]
 
 
-@pytest.mark.parametrize("stage", ["RUFF", "PYTEST"])
-def test_toolchain_grading_failure_stays_red(tmp_path: Path, stage: str) -> None:
+@pytest.mark.parametrize(
+    ("stage", "diagnostic", "grading_count"),
+    [("RUFF", "ruff reported lint errors", 1), ("PYTEST", "unit test suite failed", 2), ("GUI", "GUI/OCR test suite failed", 3)],
+)
+def test_toolchain_grading_failure_stays_red(tmp_path: Path, stage: str, diagnostic: str, grading_count: int) -> None:
     sandbox = Sandbox(tmp_path, "check")
     shim = sandbox.uv(sandbox.root / "mise-shims", "broken", broken=True)
     working = sandbox.uv(sandbox.root / "working", "working")
@@ -177,8 +198,8 @@ def test_toolchain_grading_failure_stays_red(tmp_path: Path, stage: str) -> None
     result = sandbox.run(shim, working, **{f"{stage}_EXIT": "2"})
     assert result.returncode == 1, result.stderr
     assert f"{stage.lower()} output" in result.stdout
-    assert ("ruff reported lint errors" if stage == "RUFF" else "unit test suite failed") in result.stderr
-    expected = ["--version", SYNC, *GRADING[: 1 if stage == "RUFF" else 2]]
+    assert diagnostic in result.stderr
+    expected = sandbox.expected() if stage == "GUI" else ["--version", SYNC, *GRADING[:grading_count]]
     assert sandbox.calls("working") == expected
     assert sandbox.calls("alternate") == []
     assert sandbox.calls("broken") == ["--version"]

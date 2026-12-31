@@ -79,9 +79,9 @@ Ask the `ulsp` MCP server before a grep and read loop: `explore` for where somet
 
 | Command | Purpose |
 |---------|---------|
-| `bin/setup` | Install system prerequisites (`xvfb`, `scrot`, `python3-tk`, `python3-dev`, `tesseract-ocr`) install a pinned `uv` when none runs, and run `uv sync --extra dev`. |
+| `bin/setup` | Install Linux GUI/OCR prerequisites when possible (see the `gui` job in `.github/workflows/ci.yml`), install pinned `uv` when needed, and run `uv sync --extra dev`. |
 | `bin/dev` | Run the HTTP server under `xvfb-run` on `127.0.0.1:8765` with the development password. |
-| `bin/check` | **The gate:** prepares the environment, then lints and runs the unit suite. The script owns the exact commands and exit codes. |
+| `bin/check` | **The gate:** runs Ruff, unit tests, and strict GUI/OCR tests on an isolated Xvfb display. The script owns the exact commands and exit codes. |
 | `bin/stop` | Stop the development stack; currently a no-op. |
 
 CLI entry point: `gaming-agent`. Common subcommands are `gaming-agent init --password secret`, `gaming-agent serve` (HTTP by default), `gaming-agent serve --transport stdio`, and `gaming-agent config`.
@@ -134,7 +134,7 @@ Read [`docs/agent-reference/workflows-and-changes.md`](docs/agent-reference/work
 | Integration | `uv run pytest tests/integration -v` | Real or isolated display; OCR cases require Tesseract. |
 | Gate | `bin/check` | Local; the script defines what it runs. |
 
-CI runs the integration tests in its `gui` job; `bin/check` does not. Before real-display GUI or OCR work, read `.claude/skills/integration-gui/SKILL.md`.
+Use `bin/check` to run the same integration tests as CI's `gui` job without touching your desktop. Before running GUI or OCR tests directly, read `.claude/skills/integration-gui/SKILL.md`.
 
 ### Unit Tests (CI)
 - Run in GitHub Actions on every push/PR

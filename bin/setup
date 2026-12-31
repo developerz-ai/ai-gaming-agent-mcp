@@ -72,7 +72,7 @@ fi
 # integration suite and by the dev server, never by the Python dependency
 # install, so a missing package must not abort setup. xauth is here because
 # the dev server needs it to give its virtual display an authority cookie.
-SYSTEM_PACKAGES=(xvfb xauth scrot python3-tk python3-dev tesseract-ocr)
+SYSTEM_PACKAGES=(xvfb xauth openbox xterm xclip scrot fontconfig fonts-dejavu-core tesseract-ocr python3-tk python3-dev)
 
 missing_packages() {
   local pkg
