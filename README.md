@@ -623,11 +623,11 @@ The most comprehensive test opens a terminal, types a command, and verifies the 
 ```python
 # What the test does:
 1. Opens system terminal (gnome-terminal, konsole, xterm, etc.)
-2. Types: echo "AGENT_TEST_abc12345"
+2. Types: echo maple gro"ve" (on Linux and macOS)
 3. Presses Enter
 4. Takes screenshot
 5. Runs OCR on screenshot
-6. Verifies "AGENT_TEST_abc12345" appears in OCR output
+6. Requires "maple grove" on its own OCR output line, not just in the typed command
 7. Closes terminal with Alt+F4
 ```
 

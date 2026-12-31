@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import hashlib
 import os
+import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -11,7 +13,12 @@ import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 SYNC = "sync --extra dev"
-GRADING = ["run ruff check src tests", "run pytest tests/ --ignore=tests/integration -v"]
+GUI_SYNC = "sync --extra dev --extra integration"
+GRADING = [
+    "run --no-sync ruff check src tests",
+    "run --no-sync pytest tests/ --ignore=tests/integration -v",
+    "run --no-sync pytest tests/integration -v",
+]
 FALLBACKS = [".local/share/mise/shims", ".local/bin", ".cargo/bin"]
 
 
@@ -40,6 +47,16 @@ class Sandbox:
             self.tools / "mise",
             'printf "mise %s\\n" "$*" >> "$TEST_LOG"\nexit 1\n',
         )
+        if script == "check":
+            for tool in ("env", "mktemp", "rm", "sh", "sleep", "timeout", "touch"):
+                executable = shutil.which(tool)
+                assert executable is not None, f"test requires {tool}"
+                (self.tools / tool).symlink_to(executable)
+            for tool in ("Xvfb", "xauth", "xterm", "xclip", "scrot", "tesseract"):
+                self.executable(self.tools / tool, "exit 99\n")
+            self.executable(self.tools / "fc-match", "printf 'DejaVu Sans Mono'\n")
+            self.executable(self.tools / "openbox", 'sh -c "$2" || exit 1\nexec sleep 30\n')
+            self.executable(self.tools / "xvfb-run", 'shift 3\nexec "$@"\n')
 
     @staticmethod
     def executable(path: Path, body: str) -> None:
@@ -54,9 +71,10 @@ class Sandbox:
         else:
             body += """case "$*" in
   --version) printf 'uv 0.test\n' ;;
-  'sync --extra dev') echo 'sync output'; exit "${SYNC_EXIT:-0}" ;;
-  'run ruff check src tests') echo 'ruff output'; exit "${RUFF_EXIT:-0}" ;;
-  'run pytest tests/ --ignore=tests/integration -v') echo 'pytest output'; exit "${PYTEST_EXIT:-0}" ;;
+  'sync --extra dev'|'sync --extra dev --extra integration') echo 'sync output'; exit "${SYNC_EXIT:-0}" ;;
+  'run --no-sync ruff check src tests') echo 'ruff output'; exit "${RUFF_EXIT:-0}" ;;
+  'run --no-sync pytest tests/ --ignore=tests/integration -v') echo 'pytest output'; exit "${PYTEST_EXIT:-0}" ;;
+  'run --no-sync pytest tests/integration -v') echo 'gui output'; exit "${GUI_EXIT:-0}" ;;
   *) exit 99 ;;
 esac
 """
@@ -93,7 +111,9 @@ esac
         return calls
 
     def expected(self) -> list[str]:
-        return ["--version", SYNC, *(GRADING if self.script == "check" else [])]
+        if self.script == "check":
+            return ["--version", SYNC, *GRADING[:2], GUI_SYNC, GRADING[2]]
+        return ["--version", SYNC]
 
 
 @pytest.fixture(params=["setup", "check"])
@@ -160,14 +180,17 @@ def test_toolchain_failed_sync_never_retries_or_grades(sandbox: Sandbox) -> None
     result = sandbox.run(shim, working, SYNC_EXIT="23")
     assert result.returncode == 75, result.stderr
     assert "sync output" in result.stdout
-    assert "uv sync --extra dev failed" in result.stderr
+    assert f"uv {SYNC} failed" in result.stderr
     assert sandbox.calls("working") == ["--version", SYNC]
     assert sandbox.calls("alternate") == []
     assert sandbox.calls("broken") == ["--version"]
 
 
-@pytest.mark.parametrize("stage", ["RUFF", "PYTEST"])
-def test_toolchain_grading_failure_stays_red(tmp_path: Path, stage: str) -> None:
+@pytest.mark.parametrize(
+    ("stage", "diagnostic", "grading_count"),
+    [("RUFF", "ruff reported lint errors", 1), ("PYTEST", "unit test suite failed", 2), ("GUI", "GUI/OCR test suite failed", 3)],
+)
+def test_toolchain_grading_failure_stays_red(tmp_path: Path, stage: str, diagnostic: str, grading_count: int) -> None:
     sandbox = Sandbox(tmp_path, "check")
     shim = sandbox.uv(sandbox.root / "mise-shims", "broken", broken=True)
     working = sandbox.uv(sandbox.root / "working", "working")
@@ -175,8 +198,58 @@ def test_toolchain_grading_failure_stays_red(tmp_path: Path, stage: str) -> None
     result = sandbox.run(shim, working, **{f"{stage}_EXIT": "2"})
     assert result.returncode == 1, result.stderr
     assert f"{stage.lower()} output" in result.stdout
-    assert ("ruff reported lint errors" if stage == "RUFF" else "unit test suite failed") in result.stderr
-    expected = ["--version", SYNC, *GRADING[: 1 if stage == "RUFF" else 2]]
+    assert diagnostic in result.stderr
+    expected = sandbox.expected() if stage == "GUI" else ["--version", SYNC, *GRADING[:grading_count]]
     assert sandbox.calls("working") == expected
     assert sandbox.calls("alternate") == []
     assert sandbox.calls("broken") == ["--version"]
+
+
+def _installer_tools(sandbox: Sandbox, *, pinned: bool) -> None:
+    """Fake the download, not the check: `curl` hands over an installer, `sha256sum` is the real one."""
+    for tool in ("cat", "chmod", "mkdir", "mktemp", "rm", "sh", "sha256sum"):
+        executable = shutil.which(tool)
+        assert executable is not None, f"test requires {tool}"
+        (sandbox.tools / tool).symlink_to(executable)
+    working = sandbox.uv(sandbox.root / "release", "installed") / "uv"
+    installer = sandbox.root / "installer.sh"
+    installer.write_text(
+        f'mkdir -p "$UV_INSTALL_DIR"\ncat "{working}" > "$UV_INSTALL_DIR/uv"\nchmod +x "$UV_INSTALL_DIR/uv"\n'
+    )
+    # The script pins the real installer's digest; here it pins the fake one's. CI's `gui` job runs
+    # setup against the real download, so a wrong digest in bin/setup is red there.
+    source = sandbox.launcher.read_text()
+    digest = hashlib.sha256(installer.read_bytes()).hexdigest()
+    patched, count = re.subn(r"(?m)^UV_INSTALLER_SHA256=[0-9a-f]{64}$", f"UV_INSTALLER_SHA256={digest}", source)
+    assert count == 1, "bin/setup pins exactly one installer digest"
+    sandbox.launcher.write_text(patched)
+    if not pinned:
+        installer.write_text(installer.read_text() + "# one byte more\n")
+    sandbox.executable(
+        sandbox.tools / "curl",
+        'printf "curl|%s|\\n" "${@: -1}" >> "$TEST_LOG"\n'
+        'while [ "$1" != "-o" ]; do shift; done\n'
+        f'cat "{installer}" > "$2"\n',
+    )
+
+
+def test_setup_installs_the_pinned_uv_when_only_a_dead_shim_exists(tmp_path: Path) -> None:
+    sandbox = Sandbox(tmp_path, "setup")
+    shim = sandbox.uv(sandbox.home / FALLBACKS[0], "broken", broken=True)
+    _installer_tools(sandbox, pinned=True)
+    result = sandbox.run(shim)
+    assert result.returncode == 0, result.stderr
+    assert sandbox.calls("installed") == ["--version", SYNC]
+    assert (sandbox.home / ".local/bin/uv").exists()
+    assert "https://astral.sh/uv/0.13.15/install.sh" in sandbox.log.read_text()
+    assert "mise " not in sandbox.log.read_text()
+
+
+def test_setup_never_runs_an_installer_that_is_not_the_pinned_one(tmp_path: Path) -> None:
+    sandbox = Sandbox(tmp_path, "setup")
+    _installer_tools(sandbox, pinned=False)
+    result = sandbox.run()
+    assert result.returncode == 75, result.stderr
+    assert "is not the pinned one" in result.stderr
+    assert sandbox.calls("installed") == []
+    assert not (sandbox.home / ".local/bin/uv").exists()
