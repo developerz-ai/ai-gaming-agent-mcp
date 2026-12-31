@@ -431,7 +431,7 @@ def test_check_runs_all_ci_checks_in_order_on_an_isolated_display(tmp_path: Path
     assert not Path(gui_tmp).exists()
 
 
-@pytest.mark.parametrize("stage", ["missing", "sync", "display", "window_manager", "pytest"])
+@pytest.mark.parametrize("stage", ["missing", "font", "sync", "display", "window_manager", "pytest"])
 def test_check_distinguishes_gui_environment_and_test_failures(tmp_path: Path, stage: str) -> None:
     sandbox = _check_sandbox(tmp_path)
     temp = tmp_path / "temp"
@@ -439,6 +439,8 @@ def test_check_distinguishes_gui_environment_and_test_failures(tmp_path: Path, s
     controls = {"TMPDIR": str(temp)}
     if stage == "missing":
         (sandbox / "xclip").unlink()
+    elif stage == "font":
+        _write_fake(tmp_path, "fc-match", "#!/usr/bin/env bash\nprintf 'Liberation Mono'\n")
     elif stage == "sync":
         controls["FAKE_UV_GUI_SYNC_EXIT"] = "1"
     elif stage == "display":
@@ -466,6 +468,10 @@ def test_check_distinguishes_gui_environment_and_test_failures(tmp_path: Path, s
         assert result.returncode == 75, result.stderr
         assert f"uv {GUI_SYNC_COMMAND} failed" in result.stderr
         assert log.read_text().splitlines() == CHECK_CALLS[:-1]
+    elif stage == "font":
+        assert result.returncode == 75, result.stderr
+        assert "missing DejaVu Sans Mono for terminal OCR" in result.stderr
+        assert log.read_text().splitlines() == ["--version"]
     else:
         assert result.returncode == 75, result.stderr
         assert ("missing GUI/OCR tools: xclip" if stage == "missing" else "isolated GUI test display") in result.stderr
