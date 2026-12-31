@@ -268,7 +268,7 @@ class TestTerminalAutomation:
 
         This test:
         1. Opens a terminal
-        2. Types a command with unique output
+        2. Types a command with a fixed output phrase
         3. Uses OCR to verify the output appeared
         4. Closes terminal
         """
@@ -281,7 +281,6 @@ class TestTerminalAutomation:
 
         import base64
         import io
-        import uuid
 
         from PIL import Image
 
@@ -292,9 +291,9 @@ class TestTerminalAutomation:
         if not terminal_cmd:
             pytest.skip("No supported terminal found")
 
-        # Generate unique string to verify
-        unique_id = str(uuid.uuid4())[:8]
-        expected_text = f"AGENT_TEST_{unique_id}"
+        expected_text = "maple grove"
+        # Split a word with shell syntax so a wrapped prompt cannot show the output phrase.
+        command = 'echo maple gro"ve"' if platform.system() != "Windows" else "echo maple gro^ve"
 
         try:
             # Open terminal
@@ -304,8 +303,7 @@ class TestTerminalAutomation:
                 subprocess.Popen(terminal_cmd, shell=True)
             time.sleep(2)
 
-            # Type command with unique output
-            type_text(f'echo "{expected_text}"', interval=0.02)
+            type_text(command, interval=0.02)
             time.sleep(0.3)
             press_key("enter")
             time.sleep(1)
@@ -321,11 +319,8 @@ class TestTerminalAutomation:
             print(f"Looking for: {expected_text}")
             print(f"OCR found (first 500 chars): {ocr_text[:500]}")
 
-            # Verify our unique text appears in OCR output
-            # Note: OCR might have minor errors, so we check partial match
-            assert expected_text in ocr_text or unique_id in ocr_text, (
-                f"Expected '{expected_text}' not found in OCR output"
-            )
+            output_lines = [" ".join(line.lower().split()) for line in ocr_text.splitlines()]
+            assert expected_text in output_lines, f"Expected output line {expected_text!r}, got {ocr_text!r}"
 
             # Close terminal
             if platform.system() == "Darwin":
@@ -503,7 +498,6 @@ class TestPasteBasedInput:
 
         import base64
         import io
-        import uuid
 
         from PIL import Image
 
@@ -514,9 +508,9 @@ class TestPasteBasedInput:
         if not terminal_cmd:
             pytest.skip("No supported terminal found")
 
-        # Generate unique string to verify paste worked
-        unique_id = str(uuid.uuid4())[:8]
-        expected_text = f"PASTE_TEST_{unique_id}"
+        expected_text = "bright morning"
+        # Split a word with shell syntax so a wrapped prompt cannot show the output phrase.
+        command = 'echo bright mor"ning"' if platform.system() != "Windows" else "echo bright mor^ning"
 
         try:
             # Open terminal
@@ -526,9 +520,8 @@ class TestPasteBasedInput:
                 subprocess.Popen(terminal_cmd, shell=True)
             time.sleep(2)
 
-            # Use paste to input command with unique output
-            print(f"Using paste to input: echo \"{expected_text}\"")
-            result = type_text(f'echo "{expected_text}"', use_paste=True)
+            print(f"Using paste to input: {command}")
+            result = type_text(command, use_paste=True)
             assert result["success"] is True
             assert result["method"] == "paste"
 
@@ -547,11 +540,8 @@ class TestPasteBasedInput:
             print(f"Looking for: {expected_text}")
             print(f"OCR found (first 500 chars): {ocr_text[:500]}")
 
-            # Verify our unique text appears in OCR output
-            assert expected_text in ocr_text or unique_id in ocr_text, (
-                f"Expected '{expected_text}' not found in OCR output. "
-                "Paste-based input may not have worked correctly."
-            )
+            output_lines = [" ".join(line.lower().split()) for line in ocr_text.splitlines()]
+            assert expected_text in output_lines, f"Expected output line {expected_text!r}, got {ocr_text!r}"
 
             # Close terminal
             if platform.system() == "Darwin":
