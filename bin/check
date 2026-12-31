@@ -1,12 +1,7 @@
 #!/usr/bin/env bash
-# one-command check (lint + unit tests) — owned by this repository's maintainers.
-# One command; adjust as the repo grows.
-#
-# This is the LOCAL repository gate. CI
-# (.github/workflows/ci.yml) does NOT invoke this script — it runs the same two
-# commands itself as separate steps, so a change that passes here passes CI's
-# lint and unit tests. Integration tests need a display: CI's
-# `gui` job runs them, this script does not.
+# Local gate: Ruff, unit tests, and strict GUI/OCR tests on a private display.
+# CI (.github/workflows/ci.yml) does NOT invoke this script. It runs these
+# checks directly and separately tests clean-home provisioning.
 #
 # Exit codes follow .claude/skills/verify-change/SKILL.md:
 #   0  the change passes
@@ -62,9 +57,22 @@ if ! UV_BIN="$(select_uv)"; then
   exit "$EXIT_ENV_UNREACHABLE"
 fi
 
-# The project environment must exist and be satisfiable before ruff or pytest
-# can run. A dependency that cannot be resolved is an environment problem, so
-# it exits 75 rather than being reported as a red change.
+missing_tools=()
+for tool in xvfb-run Xvfb xauth openbox xterm xclip scrot tesseract fc-match timeout; do
+  if ! command -v "$tool" >/dev/null 2>&1; then
+    missing_tools+=("$tool")
+  fi
+done
+if (( ${#missing_tools[@]} )); then
+  echo "check: missing GUI/OCR tools: ${missing_tools[*]}. Run ./bin/setup and re-run." >&2
+  exit "$EXIT_ENV_UNREACHABLE"
+fi
+if [[ "$(fc-match -f '%{family[0]}' 'DejaVu Sans Mono')" != 'DejaVu Sans Mono' ]]; then
+  echo "check: missing DejaVu Sans Mono for terminal OCR. Run ./bin/setup and re-run." >&2
+  exit "$EXIT_ENV_UNREACHABLE"
+fi
+
+# Match CI's test job: integration-only dependencies must not be available to unit tests.
 if ! "$UV_BIN" sync --extra dev; then
   echo "check: could not prepare the project environment (uv sync --extra dev failed)." >&2
   echo "check: run ./bin/setup and re-run; the change itself was not graded." >&2
@@ -72,19 +80,60 @@ if ! "$UV_BIN" sync --extra dev; then
 fi
 
 # --- grading ---------------------------------------------------------------
-# From here on the gate CAN run, so every failure is the change being red.
-# The commands are the ones CI runs directly.
+# Preserve each explicitly synced environment with --no-sync.
 
 echo "check: linting (ruff)…"
-if ! "$UV_BIN" run ruff check src tests; then
+if ! "$UV_BIN" run --no-sync ruff check src tests; then
   echo "check: ruff reported lint errors." >&2
   exit 1
 fi
 
 echo "check: unit tests (pytest, integration excluded)…"
-if ! "$UV_BIN" run pytest tests/ --ignore=tests/integration -v; then
+if ! "$UV_BIN" run --no-sync pytest tests/ --ignore=tests/integration -v; then
   echo "check: the unit test suite failed." >&2
   exit 1
 fi
 
-echo "check: ok — lint and unit tests pass."
+if ! "$UV_BIN" sync --extra dev --extra integration; then
+  echo "check: could not prepare the GUI/OCR environment (uv sync --extra dev --extra integration failed)." >&2
+  echo "check: run ./bin/setup and re-run; the GUI/OCR suite did not run." >&2
+  exit "$EXIT_ENV_UNREACHABLE"
+fi
+
+if ! GUI_TMP="$(mktemp -d)"; then
+  echo "check: could not create a temporary directory for the GUI gate." >&2
+  exit "$EXIT_ENV_UNREACHABLE"
+fi
+trap 'rm -rf -- "$GUI_TMP"' EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+echo "check: GUI and OCR tests (strict pytest on a virtual display)..."
+gui_status=0
+# xvfb-run owns the authenticated X server. The child owns openbox and maps
+# pytest failures to 42, keeping them distinct from display startup failures.
+env -u DISPLAY -u XAUTHORITY -u WAYLAND_DISPLAY -u WAYLAND_SOCKET -u DBUS_SESSION_BUS_ADDRESS \
+  CI=true XDG_SESSION_TYPE=x11 XDG_CONFIG_HOME="$GUI_TMP/config" \
+  XENVIRONMENT="$PWD/tests/integration/Xresources" GATE_GUI_TMP="$GUI_TMP" \
+  xvfb-run -a -s '-screen 0 1280x800x24 -nolisten tcp' bash -euc '
+    openbox --startup "sh -c '\''touch \"\$GATE_GUI_TMP/wm-ready\"'\''" &
+    wm_pid=$!
+    trap '\''kill "$wm_pid" 2>/dev/null || :; wait "$wm_pid" 2>/dev/null || :'\'' EXIT
+    trap '\''exit 130'\'' INT
+    trap '\''exit 143'\'' TERM
+    timeout 20 sh -c '\''until [ -f "$GATE_GUI_TMP/wm-ready" ]; do
+      kill -0 "$1" 2>/dev/null || exit 1
+      sleep 0.1
+    done'\'' sh "$wm_pid"
+    "$1" run --no-sync pytest tests/integration -v || exit 42
+  ' bash "$UV_BIN" || gui_status=$?
+
+case "$gui_status" in
+  0) ;;
+  42) echo "check: the GUI/OCR test suite failed." >&2; exit 1 ;;
+  130|143) exit "$gui_status" ;;
+  *) echo "check: could not start the isolated GUI test display (exit $gui_status)." >&2
+     exit "$EXIT_ENV_UNREACHABLE" ;;
+esac
+
+echo "check: ok. Ruff, unit tests, and GUI/OCR tests pass."
