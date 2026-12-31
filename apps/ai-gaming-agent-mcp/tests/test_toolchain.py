@@ -180,3 +180,42 @@ def test_toolchain_grading_failure_stays_red(tmp_path: Path, stage: str) -> None
     assert sandbox.calls("working") == expected
     assert sandbox.calls("alternate") == []
     assert sandbox.calls("broken") == ["--version"]
+
+
+def _installer_tools(sandbox: Sandbox, *, pinned: bool) -> None:
+    """Fake the download: `curl` writes an installer that puts a working uv where it is told."""
+    for tool in ("cat", "chmod", "mkdir", "mktemp", "rm", "sh"):
+        executable = shutil.which(tool)
+        assert executable is not None, f"test requires {tool}"
+        (sandbox.tools / tool).symlink_to(executable)
+    working = sandbox.uv(sandbox.root / "release", "installed") / "uv"
+    sandbox.executable(
+        sandbox.tools / "curl",
+        'printf "curl|%s|\\n" "${@: -1}" >> "$TEST_LOG"\n'
+        'while [ "$1" != "-o" ]; do shift; done\n'
+        f'printf \'mkdir -p "$UV_INSTALL_DIR"; cat "{working}" > "$UV_INSTALL_DIR/uv"; '
+        'chmod +x "$UV_INSTALL_DIR/uv"\\n\' > "$2"\n',
+    )
+    sandbox.executable(sandbox.tools / "sha256sum", f"exit {0 if pinned else 1}\n")
+
+
+def test_setup_installs_the_pinned_uv_when_only_a_dead_shim_exists(tmp_path: Path) -> None:
+    sandbox = Sandbox(tmp_path, "setup")
+    shim = sandbox.uv(sandbox.home / FALLBACKS[0], "broken", broken=True)
+    _installer_tools(sandbox, pinned=True)
+    result = sandbox.run(shim)
+    assert result.returncode == 0, result.stderr
+    assert sandbox.calls("installed") == ["--version", SYNC]
+    assert (sandbox.home / ".local/bin/uv").exists()
+    assert "https://astral.sh/uv/0.13.15/install.sh" in sandbox.log.read_text()
+    assert "mise " not in sandbox.log.read_text()
+
+
+def test_setup_never_runs_an_installer_that_is_not_the_pinned_one(tmp_path: Path) -> None:
+    sandbox = Sandbox(tmp_path, "setup")
+    _installer_tools(sandbox, pinned=False)
+    result = sandbox.run()
+    assert result.returncode == 75, result.stderr
+    assert "is not the pinned one" in result.stderr
+    assert sandbox.calls("installed") == []
+    assert not (sandbox.home / ".local/bin/uv").exists()

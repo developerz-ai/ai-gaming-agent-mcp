@@ -41,7 +41,28 @@ select_uv() {
   return 1
 }
 
-if ! UV_BIN="$(select_uv)"; then
+# No runnable uv: setup brings its own, so one command prepares a machine that has none (or
+# has only a mise shim with no version behind it). A pinned release, from an installer whose
+# bytes are pinned too and which checks the archive it downloads. It goes to ~/.local/bin,
+# where bin/setup and bin/check both look; no shell profile and no mise configuration changes.
+UV_VERSION=0.13.15
+UV_INSTALLER_SHA256=5a0906a450d34d1fe2a5436538ca85129d0bd906a358aad064e0a4936ea4c277
+
+install_uv() {
+  local installer
+  command -v curl >/dev/null 2>&1 || return 1
+  installer="$(mktemp)" || return 1
+  echo "setup: no runnable uv; installing uv $UV_VERSION to $HOME/.local/bin" >&2
+  if curl -fsSL --retry 3 --max-time 120 -o "$installer" "https://astral.sh/uv/$UV_VERSION/install.sh" &&
+    printf '%s  %s\n' "$UV_INSTALLER_SHA256" "$installer" | sha256sum -c - >/dev/null 2>&1; then
+    UV_INSTALL_DIR="$HOME/.local/bin" UV_NO_MODIFY_PATH=1 sh "$installer" >&2 || true
+  else
+    echo "setup: the uv $UV_VERSION installer could not be downloaded, or is not the pinned one." >&2
+  fi
+  rm -f -- "$installer"
+}
+
+if ! UV_BIN="$(select_uv)" && ! { install_uv && UV_BIN="$(select_uv 2>/dev/null)"; }; then
   echo "setup: no runnable uv found on PATH or in the standard install locations." >&2
   echo "setup: repair your uv/mise shim or install uv from https://docs.astral.sh/uv/ and re-run ./bin/setup" >&2
   exit "$EXIT_ENV_UNREACHABLE"
