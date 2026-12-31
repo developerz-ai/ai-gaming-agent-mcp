@@ -79,7 +79,7 @@ Ask the `ulsp` MCP server before a grep and read loop: `explore` for where somet
 
 | Command | Purpose |
 |---------|---------|
-| `bin/setup` | Install system prerequisites (`xvfb`, `scrot`, `python3-tk`, `python3-dev`, `tesseract-ocr`) and run `uv sync --extra dev`. |
+| `bin/setup` | Install system prerequisites (`xvfb`, `scrot`, `python3-tk`, `python3-dev`, `tesseract-ocr`) install a pinned `uv` when none runs, and run `uv sync --extra dev`. |
 | `bin/dev` | Run the HTTP server under `xvfb-run` on `127.0.0.1:8765` with the development password. |
 | `bin/check` | **The gate:** prepares the environment, then lints and runs the unit suite. The script owns the exact commands and exit codes. |
 | `bin/stop` | Stop the development stack; currently a no-op. |
