@@ -115,11 +115,13 @@ def test_lockfile_stays_in_the_app_directory():
 # version released after a published advisory, so a re-lock must not go below
 # it; the ceilings keep the majors the app is tested against.
 ADVISORY_CONSTRAINTS = {
+    "anyio": ("4.14.2", None),
     "certifi": ("2026.10.19", None),
     "python-multipart": ("0.0.31", None),
     "starlette": ("1.3.1", "2"),
     "pyjwt": ("2.11.0", "3"),
-    "cryptography": ("46.0.7", "47"),
+    "cryptography": ("50.0.0", "51"),
+    "pygments": ("2.20.0", None),
 }
 
 
@@ -163,24 +165,36 @@ def test_advisory_constraints_are_declared_and_locked() -> None:
                 )
 
 
-def test_advisory_constraints_reject_every_matching_lock_entry(monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize(
+    ("name", "stale_version", "floor"),
+    [
+        ("starlette", "0.50.0", "1.3.1"),
+        ("anyio", "4.12.1", "4.14.2"),
+        ("cryptography", "46.0.7", "50.0.0"),
+        ("pygments", "2.19.2", "2.20.0"),
+    ],
+)
+def test_advisory_constraints_reject_every_matching_lock_entry(
+    monkeypatch: pytest.MonkeyPatch, name: str, stale_version: str, floor: str
+) -> None:
     """A safe later fork must not hide an advised earlier fork of a package."""
     load_toml = _load_toml
     lockfile = load_toml(APP_DIR / "uv.lock")
 
-    def load_toml_with_stale_starlette(path: Path) -> dict:
+    def load_toml_with_stale_fork(path: Path) -> dict:
         if path == APP_DIR / "uv.lock":
             return {
                 "package": [
-                    {"name": "starlette", "version": "0.50.0"},
+                    {"name": name, "version": stale_version},
                     *lockfile["package"],
                 ]
             }
         return load_toml(path)
 
-    monkeypatch.setitem(globals(), "_load_toml", load_toml_with_stale_starlette)
+    monkeypatch.setitem(globals(), "_load_toml", load_toml_with_stale_fork)
 
-    with pytest.raises(AssertionError, match=r"uv\.lock pins starlette 0\.50\.0, below the 1\.3\.1 floor"):
+    message = f"uv.lock pins {name} {stale_version}, below the {floor} floor"
+    with pytest.raises(AssertionError, match=re.escape(message)):
         test_advisory_constraints_are_declared_and_locked()
 
 
